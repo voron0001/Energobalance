@@ -1,0 +1,3211 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ЭНЕРГОБАЛАНС — симулятор энергосистемы острова</title>
+  <meta name="claude:search" content="ЭНЕРГОБАЛАНС: образовательная игра-симулятор энергосистемы острова Кильс. Нужно собрать электростанции в рамках бюджета и пережить неделю со штормом и штилем с минимальными выбросами. Тёмный интерфейс, жанр: стратегия, симулятор.">
+  <meta name="description" content="Образовательная игра: соберите энергосистему острова Кильс, уложитесь в бюджет, переживите шторм и штиль с минимальными выбросами.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230d3b52'/%3E%3Cpath d='M56 12 30 56h18l-6 32 30-46H52z' fill='%236ee7c7'/%3E%3C/svg%3E">
+  <style>
+:root {
+  --bg: #061a26;
+  --panel: rgba(11, 33, 46, 0.82);
+  --panel-solid: #0c2433;
+  --line: rgba(126, 190, 205, 0.16);
+  --line-strong: rgba(126, 190, 205, 0.3);
+  --text: #e8f3f5;
+  --muted: #93aebb;
+  --accent: #6ee7c7;
+  --accent-dim: #2fa98d;
+  --warn: #ff9d6b;
+  --bad: #ff5d5d;
+  --radius: 16px;
+  --shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+  --font: "Inter", "Segoe UI", "Helvetica Neue", system-ui, -apple-system, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+[hidden] { display: none !important; }
+
+html, body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background:
+    radial-gradient(1100px 600px at 78% -10%, rgba(49, 148, 160, 0.22), transparent 60%),
+    radial-gradient(900px 700px at 0% 100%, rgba(24, 90, 120, 0.25), transparent 55%),
+    var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 15px;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+button { font-family: inherit; }
+
+.app {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------- Верхняя панель ---------- */
+.topbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 22px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(6, 22, 32, 0.7);
+  backdrop-filter: blur(10px);
+  z-index: 5;
+}
+
+.brand { display: flex; align-items: center; gap: 12px; }
+
+.brand-mark {
+  width: 40px; height: 40px;
+  display: grid; place-items: center;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #123c4e, #0b2735);
+  border: 1px solid rgba(110, 231, 199, 0.35);
+  color: var(--accent);
+  box-shadow: 0 0 24px rgba(110, 231, 199, 0.16);
+}
+.brand-mark svg { width: 22px; height: 22px; }
+
+.brand-text h1 {
+  margin: 0;
+  font-size: 17px;
+  letter-spacing: 0.16em;
+  font-weight: 800;
+}
+.brand-text p {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  color: var(--muted);
+  letter-spacing: 0.06em;
+  text-transform: lowercase;
+}
+
+.top-actions { display: flex; align-items: center; gap: 10px; }
+
+.chip {
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.chip-best { color: #ffd98a; border-color: rgba(255, 217, 138, 0.35); }
+
+/* ---------- Кнопки ---------- */
+.primary {
+  width: 100%;
+  border: 0;
+  border-radius: 12px;
+  padding: 14px 16px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #04241f;
+  background: linear-gradient(140deg, #7ff0d3, #3fc3a5);
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.2s ease, filter 0.2s;
+  box-shadow: 0 10px 26px rgba(63, 195, 165, 0.24);
+}
+.primary:hover { transform: translateY(-1px); box-shadow: 0 14px 30px rgba(63, 195, 165, 0.32); }
+.primary:active { transform: translateY(0); }
+.primary:disabled { filter: grayscale(0.6) brightness(0.7); cursor: not-allowed; transform: none; box-shadow: none; }
+
+.ghost {
+  border: 1px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 9px 13px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.18s, border-color 0.18s;
+}
+.ghost:hover { background: rgba(110, 231, 199, 0.09); border-color: rgba(110, 231, 199, 0.45); }
+.ghost.small { width: 100%; margin-top: 8px; padding: 9px 12px; font-size: 12.5px; color: var(--muted); }
+
+/* ---------- Раскладка ---------- */
+.layout {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 352px minmax(0, 1fr);
+  gap: 14px;
+  padding: 14px;
+}
+
+.panel {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px;
+  backdrop-filter: blur(12px);
+  box-shadow: var(--shadow);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(110, 231, 199, 0.3) transparent;
+}
+.panel::-webkit-scrollbar { width: 8px; }
+.panel::-webkit-scrollbar-thumb { background: rgba(110, 231, 199, 0.25); border-radius: 8px; }
+
+.section-title {
+  margin: 18px 0 10px;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 700;
+}
+.section-title:first-child { margin-top: 0; }
+
+/* ---------- Бюджет ---------- */
+.budget {
+  background: linear-gradient(160deg, rgba(110, 231, 199, 0.09), rgba(110, 231, 199, 0.02));
+  border: 1px solid rgba(110, 231, 199, 0.22);
+  border-radius: 13px;
+  padding: 12px 14px;
+}
+.budget-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.budget-head strong { font-size: 22px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.budget-head em { font-style: normal; font-size: 11.5px; }
+.budget-bar {
+  height: 7px;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+  margin: 8px 0 7px;
+}
+.budget-bar i {
+  display: block;
+  height: 100%;
+  width: 0%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #6ee7c7, #3fc3a5);
+  transition: width 0.25s ease, background 0.25s;
+}
+.budget-bar i.low { background: linear-gradient(90deg, #ffb36b, #ff8a5c); }
+.budget-foot {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.budget-foot b { color: var(--text); font-variant-numeric: tabular-nums; }
+
+/* ---------- Магазин ---------- */
+.shop { display: flex; flex-direction: column; gap: 7px; }
+
+.card {
+  display: grid;
+  grid-template-columns: 38px 1fr auto;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.025);
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+  transition: border-color 0.16s, background 0.16s, transform 0.12s;
+}
+.card:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--tech-color) 55%, transparent);
+  background: color-mix(in srgb, var(--tech-color) 10%, transparent);
+  transform: translateX(2px);
+}
+.card:disabled { opacity: 0.42; cursor: not-allowed; }
+
+.card-icon {
+  width: 38px; height: 38px;
+  display: grid; place-items: center;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--tech-color) 16%, rgba(0, 0, 0, 0.25));
+  border: 1px solid color-mix(in srgb, var(--tech-color) 32%, transparent);
+  color: var(--tech-color);
+}
+.card-icon svg { width: 21px; height: 21px; }
+
+.card-name { display: block; font-size: 13px; font-weight: 650; line-height: 1.25; }
+.card-sub { display: block; font-size: 10.5px; color: var(--muted); margin-top: 2px; line-height: 1.3; }
+.card-cost {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+}
+.card-cost small { font-size: 10px; color: var(--muted); font-weight: 500; }
+
+/* ---------- План ---------- */
+.plan { display: flex; flex-direction: column; gap: 5px; }
+.plan .empty { margin: 2px 0 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+
+.plan-row {
+  display: grid;
+  grid-template-columns: 26px 1fr auto auto;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid transparent;
+  font-size: 12.5px;
+}
+.plan-row:hover { border-color: var(--line); }
+.plan-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--tech-color); justify-self: center; }
+.plan-name b { font-variant-numeric: tabular-nums; }
+.plan-cap { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.plan-del {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 5px;
+  border-radius: 6px;
+}
+.plan-del:hover { color: var(--bad); background: rgba(255, 93, 93, 0.1); }
+
+/* ---------- Прогноз ---------- */
+.forecast { display: flex; flex-direction: column; gap: 4px; }
+.fc-row {
+  display: grid;
+  grid-template-columns: 46px 20px 1fr;
+  gap: 8px;
+  align-items: center;
+  font-size: 11.5px;
+  color: var(--muted);
+  padding: 3px 0;
+}
+.fc-day { color: var(--text); font-weight: 600; }
+.fc-icon { font-size: 14px; text-align: center; }
+.fc-text { line-height: 1.3; }
+
+/* ---------- Живая панель ---------- */
+.clock { text-align: center; padding: 6px 0 12px; border-bottom: 1px solid var(--line); }
+.clock-day { font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+.clock-time { font-size: 40px; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.clock-weather { font-size: 11.5px; color: var(--muted); }
+
+.meters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+  margin: 12px 0 0;
+}
+.meter {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 7px 9px;
+}
+.meter-label { display: block; font-size: 10.5px; color: var(--muted); letter-spacing: 0.03em; }
+.meter b { font-size: 17px; font-variant-numeric: tabular-nums; font-weight: 700; }
+.meter em { font-style: normal; font-size: 10.5px; color: var(--muted); font-weight: 500; }
+.meter.bad b { color: var(--bad); }
+
+.alert {
+  margin-top: 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(255, 93, 93, 0.12);
+  border: 1px solid rgba(255, 93, 93, 0.35);
+  color: #ffc9c9;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.legend li {
+  display: grid;
+  grid-template-columns: 10px 1fr auto;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+.legend i { width: 9px; height: 9px; border-radius: 3px; background: var(--c); }
+.legend b { color: var(--text); font-variant-numeric: tabular-nums; font-size: 12px; }
+
+/* ---------- Сцена ---------- */
+.stage {
+  position: relative;
+  min-height: 0;
+  border-radius: var(--radius);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  background: #07293a;
+}
+#island { display: block; width: 100%; height: 100%; }
+
+.stage-top {
+  position: absolute;
+  top: 12px; left: 12px;
+  display: flex;
+  gap: 8px;
+}
+.pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 700;
+  background: rgba(6, 26, 38, 0.72);
+  border: 1px solid var(--line-strong);
+  color: var(--muted);
+  backdrop-filter: blur(6px);
+}
+.pill-warn { color: #ffdede; border-color: rgba(255, 93, 93, 0.5); background: rgba(90, 20, 20, 0.6); animation: pulse 1.4s infinite; }
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+.controls {
+  position: absolute;
+  left: 50%;
+  bottom: 148px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 999px;
+  background: rgba(6, 26, 38, 0.82);
+  border: 1px solid var(--line-strong);
+  backdrop-filter: blur(8px);
+}
+.ctrl {
+  width: 34px; height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 12px;
+}
+.ctrl:hover { background: rgba(110, 231, 199, 0.14); }
+.speeds { display: flex; gap: 4px; }
+.speed {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  padding: 6px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.speed.on { background: rgba(110, 231, 199, 0.16); color: var(--accent); }
+
+.stage-bottom {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  padding: 10px 12px 12px;
+  background: linear-gradient(to top, rgba(4, 18, 26, 0.92), rgba(4, 18, 26, 0.55) 70%, transparent);
+}
+.chart-wrap { position: relative; }
+#chart { display: block; width: 100%; height: 112px; }
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 6px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.chart-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.chart-legend i { width: 8px; height: 8px; border-radius: 2px; }
+
+/* ---------- Модальные окна ---------- */
+.modal {
+  position: fixed;
+  inset: 0;
+  display: none;
+  place-items: center;
+  padding: 24px;
+  background: rgba(3, 14, 21, 0.74);
+  backdrop-filter: blur(6px);
+  z-index: 50;
+}
+.modal.open { display: grid; animation: fade 0.22s ease; }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+
+.modal-card {
+  position: relative;
+  width: min(620px, 100%);
+  max-height: 88vh;
+  overflow-y: auto;
+  background: linear-gradient(170deg, #0e2b3c, #0a2130);
+  border: 1px solid var(--line-strong);
+  border-radius: 20px;
+  padding: 28px;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+  animation: rise 0.25s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+@keyframes rise { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.modal-card h2 { margin: 0 0 10px; font-size: 23px; line-height: 1.25; }
+.modal-card p { color: #b9ccd5; line-height: 1.55; }
+
+.close {
+  position: absolute;
+  top: 14px; right: 14px;
+  width: 32px; height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted);
+  font-size: 18px;
+  cursor: pointer;
+}
+.close:hover { color: var(--text); border-color: var(--line-strong); }
+
+.intro-card { width: min(680px, 100%); }
+.intro-badge {
+  display: inline-block;
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+  border: 1px solid rgba(110, 231, 199, 0.3);
+  border-radius: 999px;
+  padding: 4px 10px;
+  margin-bottom: 12px;
+}
+.lead { font-size: 15.5px; color: #cfe0e7 !important; }
+
+.intro-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 18px 0 22px;
+}
+.intro-grid > div {
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: 12px;
+}
+.intro-grid span {
+  display: inline-grid;
+  place-items: center;
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  background: rgba(110, 231, 199, 0.16);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 800;
+  margin-bottom: 8px;
+}
+.intro-grid b { display: block; font-size: 13px; margin-bottom: 4px; }
+.intro-grid p { margin: 0; font-size: 12px; color: var(--muted) !important; line-height: 1.45; }
+
+.intro-actions { display: flex; gap: 10px; }
+.intro-actions .primary { width: auto; flex: 1; }
+
+.rules h3 { margin: 18px 0 6px; font-size: 13.5px; color: var(--accent); letter-spacing: 0.02em; }
+.rules p, .rules li { font-size: 13px; color: #b9ccd5; line-height: 1.55; }
+.rules ul { padding-left: 18px; margin: 6px 0; }
+.rules li { margin-bottom: 4px; }
+.rules b { color: var(--text); }
+
+/* ---------- Итоги ---------- */
+.results-card { width: min(560px, 100%); text-align: center; }
+
+.score-ring { position: relative; width: 132px; height: 132px; margin: 4px auto 10px; }
+.score-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring-bg { fill: none; stroke: rgba(255, 255, 255, 0.08); stroke-width: 9; }
+.ring-fg {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 9;
+  stroke-linecap: round;
+  stroke-dasharray: 327;
+  stroke-dashoffset: 327;
+  transition: stroke-dashoffset 1s cubic-bezier(0.2, 0.8, 0.2, 1), stroke 0.4s;
+}
+.score-num { position: absolute; inset: 0; display: grid; place-content: center; }
+.score-num b { font-size: 38px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.score-num small { font-size: 10.5px; color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; }
+
+.res-sub { margin: 0 0 18px !important; font-size: 14px; color: #cfe0e7 !important; }
+
+.result-metrics { display: flex; flex-direction: column; gap: 7px; text-align: left; }
+.res-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 12px;
+  align-items: center;
+  padding: 9px 12px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--line);
+}
+.res-label { font-size: 12.5px; color: var(--muted); }
+.res-value { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.res-stars { font-size: 12px; letter-spacing: 2px; color: #ffd98a; min-width: 52px; text-align: right; }
+.res-stars .off { color: rgba(255, 255, 255, 0.15); }
+.res-row.good { border-color: rgba(110, 231, 199, 0.28); }
+.res-row.warn { border-color: rgba(255, 157, 107, 0.3); }
+.res-row.bad { border-color: rgba(255, 93, 93, 0.35); background: rgba(255, 93, 93, 0.06); }
+
+.res-actions { display: flex; gap: 10px; margin-top: 20px; }
+.res-actions .primary { flex: 1; width: auto; }
+
+/* ---------- Постановка объектов ---------- */
+.card.selected {
+  border-color: var(--tech-color);
+  background: color-mix(in srgb, var(--tech-color) 18%, transparent);
+  box-shadow: 0 0 0 1px var(--tech-color), 0 6px 22px rgba(0, 0, 0, 0.35);
+}
+.card-count { font-style: normal; font-size: 11px; color: var(--muted); margin-left: 5px; }
+
+.place-hint {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(6, 26, 38, 0.86);
+  border: 1px solid var(--line-strong);
+  backdrop-filter: blur(8px);
+  font-size: 12.5px;
+  color: var(--text);
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  z-index: 4;
+}
+.hint-key {
+  font-size: 10.5px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 1px 5px;
+}
+
+.tooltip {
+  position: absolute;
+  z-index: 6;
+  max-width: 200px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(5, 22, 32, 0.94);
+  border: 1px solid var(--line-strong);
+  pointer-events: none;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.4);
+}
+.tooltip b { display: block; font-size: 12.5px; }
+.tooltip span { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
+.tooltip.bad { border-color: rgba(255, 93, 93, 0.6); }
+
+.drag-ghost {
+  position: fixed;
+  width: 44px; height: 44px;
+  margin: -22px 0 0 -22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(6, 26, 38, 0.9);
+  border: 2px dashed var(--tech-color);
+  color: var(--tech-color);
+  pointer-events: none;
+  z-index: 999;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+.drag-ghost svg { width: 22px; height: 22px; }
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  transform: translate(-50%, 12px);
+  padding: 11px 18px;
+  border-radius: 11px;
+  background: rgba(8, 30, 42, 0.96);
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+  font-size: 13px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  transition: opacity 0.2s, transform 0.2s;
+  z-index: 60;
+  pointer-events: none;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+.live-actions { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
+.live-actions .ghost.small { margin-top: 0; }
+
+.res-sub-line { font-size: 11px; color: var(--muted); }
+.fc-note { opacity: 0.72; }
+
+/* ---------- Адаптив ---------- */
+@media (max-width: 980px) {
+  body { overflow: auto; }
+  .layout { grid-template-columns: 1fr; }
+  .stage { min-height: 58vh; order: -1; }
+  .panel { max-height: none; overflow: visible; }
+  .controls { bottom: 150px; }
+}
+
+@media (max-width: 560px) {
+  .topbar { padding: 10px 14px; }
+  .brand-text h1 { font-size: 14px; }
+  .brand-text p { display: none; }
+  .layout { padding: 9px; gap: 9px; }
+  .modal-card { padding: 20px; }
+  .intro-grid { grid-template-columns: 1fr; }
+  .clock-time { font-size: 32px; }
+}
+
+</style>
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 100 100"><path d="M58 8 26 58h20l-8 34 36-52H54z" fill="currentColor"/></svg>
+        </span>
+        <div class="brand-text">
+          <h1>ЭНЕРГОБАЛАНС</h1>
+          <p>остров Кильс · симулятор энергосистемы</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <span class="chip" id="seedChip">неделя #0000</span>
+        <span class="chip chip-best" id="bestChip" hidden>рекорд: 0</span>
+        <button class="ghost" id="helpBtn" type="button">Как играть</button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <aside class="panel" id="sidebar">
+        <!-- Фаза строительства -->
+        <div id="buildPane">
+          <div class="budget">
+            <div class="budget-head">
+              <span>Бюджет</span>
+              <span><strong id="budgetLeft">420</strong> <em>из 420</em></span>
+            </div>
+            <div class="budget-bar"><i id="budgetBar"></i></div>
+            <div class="budget-foot">
+              <span>Потрачено: <b id="spent">0</b></span>
+              <span>Мощность: <b id="totalCap">0</b> МВт</span>
+            </div>
+          </div>
+
+          <h2 class="section-title">Построить</h2>
+          <div class="shop" id="shop"></div>
+
+          <h2 class="section-title">Ваш план</h2>
+          <div class="plan" id="plan"><p class="empty">Пока ничего не построено. Начните с газа или ветра.</p></div>
+
+          <button class="primary" id="startWeek" type="button">Начать неделю →</button>
+          <button class="ghost small" id="resetBuild" type="button">Сбросить план</button>
+
+          <h2 class="section-title">Прогноз на неделю</h2>
+          <div class="forecast" id="forecast"></div>
+        </div>
+
+        <!-- Фаза симуляции -->
+        <div id="livePane" hidden>
+          <div class="clock">
+            <div class="clock-day" id="clockDay">День 1</div>
+            <div class="clock-time" id="clockTime">00:00</div>
+            <div class="clock-weather" id="clockWeather">ветер 5,2 м/с · облачность 40%</div>
+          </div>
+
+          <div class="meters" id="meters">
+            <div class="meter">
+              <span class="meter-label">Спрос</span>
+              <b><span id="mDemand">0</span> <em>МВт</em></b>
+            </div>
+            <div class="meter">
+              <span class="meter-label">Выработка</span>
+              <b><span id="mSupply">0</span> <em>МВт</em></b>
+            </div>
+            <div class="meter">
+              <span class="meter-label">Аккумулятор</span>
+              <b><span id="mSoc">0</span> <em>%</em></b>
+            </div>
+            <div class="meter">
+              <span class="meter-label">Расходы</span>
+              <b><span id="mCost">0</span> <em>кред.</em></b>
+            </div>
+            <div class="meter">
+              <span class="meter-label">Выбросы</span>
+              <b><span id="mCo2">0</span> <em>т</em></b>
+            </div>
+            <div class="meter">
+              <span class="meter-label">Надёжность</span>
+              <b><span id="mRel">100</span> <em>%</em></b>
+            </div>
+          </div>
+
+          <div class="alert" id="alert" hidden></div>
+
+          <h2 class="section-title">Состав выработки</h2>
+          <ul class="legend" id="legend"></ul>
+
+          <div class="live-actions">
+            <button class="ghost small" id="editPlan" type="button">← Изменить план</button>
+            <button class="ghost small" id="toResults" type="button" hidden>Итог недели</button>
+          </div>
+        </div>
+      </aside>
+
+      <section class="stage">
+        <canvas id="island" aria-label="Остров Кильс с постройками"></canvas>
+
+        <div class="stage-top">
+          <div class="pill" id="pillPhase">Строительство</div>
+          <div class="pill pill-warn" id="pillAlert" hidden>⚠ Отключение</div>
+        </div>
+
+        <div class="place-hint" id="placeHint" hidden></div>
+        <div class="tooltip" id="tooltip" hidden></div>
+
+        <div class="controls" id="controls" hidden>
+          <button id="playBtn" type="button" class="ctrl" aria-label="Пауза">❚❚</button>
+          <div class="speeds" id="speeds">
+            <button type="button" data-speed="1" class="speed on">×1</button>
+            <button type="button" data-speed="2" class="speed">×2</button>
+            <button type="button" data-speed="4" class="speed">×4</button>
+            <button type="button" data-speed="0" class="speed">⏭</button>
+          </div>
+        </div>
+
+        <div class="stage-bottom">
+          <div class="chart-wrap">
+            <canvas id="chart" aria-label="График спроса и выработки за неделю"></canvas>
+            <div class="chart-legend">
+              <span><i style="background:#6ee7c7"></i>ВИЭ</span>
+              <span><i style="background:#e8836b"></i>Газ</span>
+              <span><i style="background:#9fd07a"></i>Био</span>
+              <span><i style="background:#c9a3d8"></i>Дизель</span>
+              <span><i style="background:#8f9bf0"></i>Аккумулятор</span>
+              <span><i style="background:#f3f6fa"></i>Спрос</span>
+              <span><i style="background:#ff5d5d"></i>Дефицит</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Стартовый экран -->
+  <div class="modal" id="intro" role="dialog" aria-modal="true" aria-labelledby="introTitle">
+    <div class="modal-card intro-card">
+      <div class="intro-badge">образовательная игра · 11–16 лет</div>
+      <h2 id="introTitle">Остров Кильс остался без большой энергосистемы</h2>
+      <p class="lead">
+        Пятьдесят жителей, школа, порт и рыбозавод. Неделю нужно держать свет,
+        укладываясь в бюджет и не утопив остров в выбросах.
+      </p>
+      <div class="intro-grid">
+        <div><span>1</span><b>Поставьте объекты</b><p>Выберите технологию слева и щёлкните площадку на острове. 420 кредитов на всё.</p></div>
+        <div><span>2</span><b>Переживите неделю</b><p>Шторм, штиль, жара и ясные дни. Погода решает, кто выработает энергию.</p></div>
+        <div><span>3</span><b>Получите оценку</b><p>Надёжность, стоимость и выбросы. Оценка — до 100 баллов.</p></div>
+      </div>
+      <div class="intro-actions">
+        <button class="primary" id="introStart" type="button">Начать</button>
+        <button class="ghost" id="introRules" type="button">Правила подробнее</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Правила -->
+  <div class="modal" id="help" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <div class="modal-card">
+      <button class="close" id="helpClose" type="button" aria-label="Закрыть">×</button>
+      <h2 id="helpTitle">Как играть</h2>
+      <div class="rules">
+        <h3>Цель</h3>
+        <p>Прожить неделю (168 часов) без отключений, с разумными расходами и низкими выбросами. Итог — оценка от 0 до 100: половина веса у надёжности, 20% у стоимости, 30% у выбросов.</p>
+
+        <h3>Потребление</h3>
+        <p>Спрос меняется по часам: ночной минимум, утренний и вечерний пики. В жару спрос выше на 18%, в выходные — ниже. Пик недели — около 10,5 МВт.</p>
+
+        <h3>Как ставить объекты</h3>
+        <p>Щёлкните технологию в панели слева — она подсветится, а на острове загорятся свободные площадки. Щёлкните площадку, чтобы построить. Можно перетащить карточку прямо на остров. Клик по готовой постройке убирает её и возвращает деньги. Приливная станция ставится только на береговые площадки, остальные — куда угодно. На одной площадке помещается до двух объектов.</p>
+
+        <h3>Технологии</h3>
+        <ul>
+          <li><b>Ветротурбина</b> — 3 МВт при ветре 12–22 м/с. В штиль стоит, в шторм уходит в защиту.</li>
+          <li><b>Солнце</b> — 4 МВт в ясный полдень. Ночью и в облака — почти ноль.</li>
+          <li><b>Приливная станция</b> — 4,5 МВт по циклу 12,4 часа. Предсказуема и работает ночью.</li>
+          <li><b>Газовая ТЭС</b> — 7 МВт по команде, 420 г CO₂/кВт·ч.</li>
+          <li><b>БиоТЭС</b> — 5 МВт, втрое чище газа, но топливо дороже.</li>
+          <li><b>Дизель</b> — 4 МВт, дёшево купить, дорого топить и очень грязно.</li>
+          <li><b>Накопитель</b> — 5 МВт / 20 МВт·ч, КПД цикла 88%.</li>
+        </ul>
+
+        <h3>Как считается час</h3>
+        <p>Сначала работают ВИЭ. Излишки заряжают накопитель, дефицит разряжает. Дальше по очереди включаются газ, био и дизель — от дешёвого топлива к дорогому. Что не удалось покрыть — отключение.</p>
+
+        <h3>Совет</h3>
+        <p>Полностью «зелёная» система без гибкости проваливается в штиль. Полностью газовая — надёжна, но грязна. Ищите баланс: ВИЭ + накопитель + немного газа.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Итоги -->
+  <div class="modal" id="results" role="dialog" aria-modal="true" aria-labelledby="resTitle">
+    <div class="modal-card results-card">
+      <button class="close" id="resClose" type="button" aria-label="Закрыть">×</button>
+      <div class="score-ring" id="scoreRing">
+        <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="ring-bg"/><circle cx="60" cy="60" r="52" class="ring-fg" id="ringFg"/></svg>
+        <div class="score-num"><b id="scoreNum">0</b><small>из 100</small></div>
+      </div>
+      <h2 id="resTitle">Итог недели</h2>
+      <p class="res-sub" id="resSub">—</p>
+
+      <div class="result-metrics" id="resultMetrics"></div>
+
+      <div class="res-actions">
+        <button class="primary" id="playAgain" type="button">Новая неделя</button>
+        <button class="ghost" id="replaySeed" type="button">Эта же неделя заново</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <script>
+/*
+ * ЭНЕРГОБАЛАНС — остров Кильс
+ * Оригинальный браузерный симулятор энергосистемы острова.
+ * Код и содержание — оригинальная разработка (см. README).
+ *
+ * Модуль не зависит от DOM: работает и в браузере (window.EI), и в Node (require).
+ */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.EI = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const BUDGET = 420;
+  const HOURS = 7 * 24;
+  const BASE_DEMAND = 8.2; // МВт при коэффициенте профиля 1.0
+
+  // Суточный профиль потребления (0..1): ночной минимум и два пика.
+  const DAY_SHAPE = [
+    0.62, 0.58, 0.55, 0.53, 0.55, 0.63, 0.76, 0.92,
+    1.00, 0.95, 0.88, 0.85, 0.86, 0.88, 0.86, 0.84,
+    0.88, 0.98, 1.10, 1.15, 1.06, 0.94, 0.82, 0.70
+  ];
+
+  const TECH = {
+    wind: {
+      id: 'wind', name: 'Ветротурбина', short: 'Ветер', slot: 'Ветер',
+      cost: 70, capacity: 3.0, kind: 'renewable',
+      fuel: 0, co2: 0, opex: 1.2, color: '#6ed3c4',
+      tagline: '3 МВт · зависит от погоды',
+      desc: 'Даёт энергию, пока ветер от 3 до 22 м/с. В штиль молчит, в шторм встаёт на защиту.'
+    },
+    solar: {
+      id: 'solar', name: 'Солнечная станция', short: 'Солнце', slot: 'Солнце',
+      cost: 90, capacity: 4.0, kind: 'renewable',
+      fuel: 0, co2: 0, opex: 1.0, color: '#f6c85f',
+      tagline: '4 МВт · только днём',
+      desc: 'Пик в полдень. Ночь и плотные облака почти полностью убирают выработку.'
+    },
+    tidal: {
+      id: 'tidal', name: 'Приливная станция', short: 'Прилив', slot: 'Прилив',
+      cost: 150, capacity: 4.5, kind: 'renewable',
+      fuel: 0, co2: 0, opex: 2.0, color: '#5fb0e8',
+      tagline: '4,5 МВт · предсказуемый график',
+      desc: 'Работает по приливному циклу 12,4 часа: не зависит от облаков и даёт энергию ночью.'
+    },
+    gas: {
+      id: 'gas', name: 'Газовая ТЭС', short: 'Газ', slot: 'Газ',
+      cost: 100, capacity: 7, kind: 'dispatch', order: 1,
+      fuel: 30, co2: 420, opex: 3, color: '#e8836b',
+      tagline: '7 МВт · включается по команде',
+      desc: 'Гибкая и недорогая в топливе, но выбрасывает 420 г CO₂ на каждый кВт·ч.'
+    },
+    bio: {
+      id: 'bio', name: 'БиоТЭС', short: 'Био', slot: 'Био',
+      cost: 90, capacity: 5, kind: 'dispatch', order: 2,
+      fuel: 40, co2: 130, opex: 4, color: '#9fd07a',
+      tagline: '5 МВт · умеренные выбросы',
+      desc: 'Компромисс: топливо дороже газа, зато втрое меньше выбросов. Работает на щепе и отходах.'
+    },
+    diesel: {
+      id: 'diesel', name: 'Дизель-генератор', short: 'Дизель', slot: 'Дизель',
+      cost: 45, capacity: 4, kind: 'dispatch', order: 3,
+      fuel: 64, co2: 780, opex: 5, color: '#c9a3d8',
+      tagline: '4 МВт · дёшево купить, дорого топить',
+      desc: 'Страховка на случай провала. Дорогое топливо и очень грязный выхлоп.'
+    },
+    battery: {
+      id: 'battery', name: 'Накопитель', short: 'Аккум.', slot: 'Аккум.',
+      cost: 95, capacity: 5, kind: 'storage', energy: 20, eff: 0.88,
+      fuel: 0, co2: 0, opex: 0.8, color: '#8f9bf0',
+      tagline: '5 МВт / 20 МВт·ч',
+      desc: 'Копит излишки и отдаёт их в пик. КПД цикла 88%: часть энергии теряется при зарядке.'
+    }
+  };
+
+  const TECH_ORDER = ['wind', 'solar', 'tidal', 'battery', 'gas', 'bio', 'diesel'];
+
+  // Типовые погодные дни недели
+  const DAY_TYPES = {
+    normal: { wind: [4, 8], cloud: [0.25, 0.65], demand: 1.00 },
+    windy: { wind: [8.5, 13], cloud: [0.35, 0.75], demand: 1.00 },
+    calm: { wind: [1.5, 3.8], cloud: [0.70, 1.00], demand: 1.03 },
+    storm: { wind: [17, 25], cloud: [0.75, 1.00], demand: 1.05 },
+    sunny: { wind: [3, 6.5], cloud: [0.02, 0.22], demand: 1.02 },
+    heat: { wind: [2, 4.5], cloud: [0.05, 0.35], demand: 1.18 }
+  };
+
+  const STORM_WARNING = 'Штормовой фронт: ветер выше 22 м/с, турбины встают на защиту.';
+  const CALM_WARNING = 'Штиль и низкие облака: ветер и солнце почти не помогут.';
+  const HEAT_WARNING = 'Жара: потребление выше обычного на 18%.';
+  const SUN_WARNING = 'Ясно: солнечные панели дадут максимум.';
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+
+  function shuffle(arr, rng) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+    }
+    return arr;
+  }
+
+  /**
+   * Недельный сценарий: погода по часам + спрос. Полностью воспроизводим по seed.
+   */
+  function makeScenario(seed) {
+    const rng = mulberry32(seed >>> 0);
+    const types = ['windy', 'calm', 'sunny', 'storm', 'normal', 'heat'];
+    let days;
+    for (;;) {
+      days = shuffle(types.slice(), rng);
+      // Первый день — понятный и спокойный, шторм не раньше третьего.
+      days.unshift(rng() < 0.5 ? 'normal' : 'windy');
+      const stormAt = days.indexOf('storm');
+      const calmAt = days.indexOf('calm');
+      if (stormAt >= 2 && calmAt >= 1) break;
+    }
+
+    const weekend = [false, false, false, false, false, true, true];
+    const wind = [], cloud = [], demand = [];
+    const phase = rng() * 12.4;
+
+    for (let d = 0; d < 7; d++) {
+      const t = DAY_TYPES[days[d]];
+      const wBase = lerp(t.wind[0], t.wind[1], rng());
+      const cBase = lerp(t.cloud[0], t.cloud[1], rng());
+      for (let h = 0; h < 24; h++) {
+        let w = wBase * (0.88 + 0.22 * Math.sin((2 * Math.PI * (h - 3)) / 24));
+        w += (rng() - 0.5) * 1.7;
+        if (days[d] === 'storm') {
+          w *= 0.72 + 0.5 * Math.abs(Math.sin((Math.PI * (h - 5)) / 15));
+        }
+        w = clamp(w, 0, 29);
+
+        let c = cBase + 0.18 * Math.sin((2 * Math.PI * (h - 15)) / 24) + (rng() - 0.5) * 0.22;
+        c = clamp(c, 0, 1);
+
+        const weekendF = weekend[d] ? 0.88 : 1;
+        const dmd = BASE_DEMAND * DAY_SHAPE[h] * t.demand * weekendF * (1 + 0.012 * d);
+
+        wind.push(+w.toFixed(2));
+        cloud.push(+c.toFixed(3));
+        demand.push(+dmd.toFixed(3));
+      }
+    }
+
+    const notes = [];
+    days.forEach((type, d) => {
+      if (type === 'storm') notes.push({ day: d, text: STORM_WARNING });
+      if (type === 'calm') notes.push({ day: d, text: CALM_WARNING });
+      if (type === 'heat') notes.push({ day: d, text: HEAT_WARNING });
+      if (type === 'sunny') notes.push({ day: d, text: SUN_WARNING });
+    });
+
+    return { seed, days, wind, cloud, demand, notes, phase };
+  }
+
+  function sunFactor(h, cloud) {
+    if (h < 6 || h > 20) return 0;
+    const x = Math.sin((Math.PI * (h - 6)) / 14);
+    return Math.pow(Math.max(0, x), 1.15) * (1 - 0.72 * cloud);
+  }
+
+  function tidalFactor(h, phase) {
+    return clamp(0.5 + 0.42 * Math.sin((2 * Math.PI * (h + phase)) / 12.42), 0.12, 0.94);
+  }
+
+  function windFactor(v) {
+    if (v < 3 || v > 22) return 0;
+    if (v >= 12) return 1;
+    return Math.pow((v - 3) / 9, 3);
+  }
+
+  function countUnits(units) {
+    const c = {};
+    units.forEach(id => { c[id] = (c[id] || 0) + 1; });
+    return c;
+  }
+
+  function capex(units) {
+    return units.reduce((s, id) => s + TECH[id].cost, 0);
+  }
+
+  /**
+   * Просчитывает всю неделю: 168 часов.
+   * units — массив id технологий.
+   */
+  function simulate(scenario, units) {
+    const c = countUnits(units);
+    const windCap = (c.wind || 0) * TECH.wind.capacity;
+    const solarCap = (c.solar || 0) * TECH.solar.capacity;
+    const tidalCap = (c.tidal || 0) * TECH.tidal.capacity;
+    const gasCap = (c.gas || 0) * TECH.gas.capacity;
+    const bioCap = (c.bio || 0) * TECH.bio.capacity;
+    const dieselCap = (c.diesel || 0) * TECH.diesel.capacity;
+
+    const battN = c.battery || 0;
+    const battPower = battN * TECH.battery.capacity;
+    const battCap = battN * TECH.battery.energy;
+    const battEff = TECH.battery.eff;
+    let soc = battCap * 0.5;
+
+    const hours = [];
+    let demandSum = 0, unservedSum = 0, costSum = 0, co2Sum = 0;
+    let fuelCost = 0, opexCost = 0, penalty = 0, curtailed = 0, renUsed = 0;
+
+    for (let t = 0; t < HOURS; t++) {
+      const hourOfDay = t % 24;
+      const demand = scenario.demand[t];
+      const windOut = windCap * windFactor(scenario.wind[t]);
+      const solarOut = solarCap * sunFactor(hourOfDay, scenario.cloud[t]);
+      const tidalOut = tidalCap * tidalFactor(t, scenario.phase);
+      const ren = windOut + solarOut + tidalOut;
+
+      let battOut = 0, battIn = 0, remaining = 0, surplus = 0;
+
+      if (ren >= demand) {
+        surplus = ren - demand;
+      } else {
+        remaining = demand - ren;
+        if (battN > 0 && soc > 0.001) {
+          battOut = Math.min(remaining, battPower, soc);
+          soc -= battOut;
+          remaining -= battOut;
+        }
+      }
+
+      if (surplus > 0 && battN > 0) {
+        const room = Math.max(0, (battCap - soc) / battEff);
+        battIn = Math.min(surplus, battPower, room);
+        soc += battIn * battEff;
+        surplus -= battIn;
+      }
+      curtailed += surplus;
+
+      let gasOut = 0, bioOut = 0, dieselOut = 0;
+      if (remaining > 0) { gasOut = Math.min(remaining, gasCap); remaining -= gasOut; }
+      if (remaining > 0) { bioOut = Math.min(remaining, bioCap); remaining -= bioOut; }
+      if (remaining > 0) { dieselOut = Math.min(remaining, dieselCap); remaining -= dieselOut; }
+      const unserved = Math.max(0, remaining);
+
+      const fuel =
+        gasOut * TECH.gas.fuel + bioOut * TECH.bio.fuel + dieselOut * TECH.diesel.fuel;
+      const opexHere =
+        windOut * TECH.wind.opex + solarOut * TECH.solar.opex + tidalOut * TECH.tidal.opex +
+        gasOut * TECH.gas.opex + bioOut * TECH.bio.opex + dieselOut * TECH.diesel.opex +
+        (battOut + battIn) * TECH.battery.opex;
+      const pen = unserved * 90;
+      const co2kg =
+        gasOut * TECH.gas.co2 / 1000 + bioOut * TECH.bio.co2 / 1000 +
+        dieselOut * TECH.diesel.co2 / 1000 + unserved * 0.65;
+
+      demandSum += demand;
+      unservedSum += unserved;
+      fuelCost += fuel;
+      opexCost += opexHere;
+      penalty += pen;
+      co2Sum += co2kg;
+      costSum += fuel + opexHere + pen;
+      renUsed += Math.min(ren, demand);
+
+      hours.push({
+        t, demand,
+        wind: windOut, solar: solarOut, tidal: tidalOut,
+        battOut, battIn, soc: battCap ? clamp(soc / battCap, 0, 1) : 0,
+        gas: gasOut, bio: bioOut, diesel: dieselOut,
+        unserved,
+        cost: fuel + opexHere + pen,
+        co2: co2kg,
+        renewShare: demand > 0 ? Math.min(ren, demand) / demand : 0
+      });
+    }
+
+    const served = Math.max(0, demandSum - unservedSum);
+    const totals = {
+      demand: demandSum,
+      unserved: unservedSum,
+      served,
+      reliability: demandSum ? served / demandSum : 1,
+      cost: costSum,
+      fuelCost, opexCost, penalty,
+      co2: co2Sum,
+      co2Intensity: served ? (co2Sum * 1000) / served : 0,
+      renewableShare: demandSum ? renUsed / demandSum : 0,
+      curtailed,
+      costPerMWh: served ? costSum / served : 0,
+      blackoutHours: hours.filter(h => h.unserved > 0.001).length
+    };
+
+    return { hours, totals, units };
+  }
+
+  function stars(value, thresholds, lowerIsBetter) {
+    if (lowerIsBetter) {
+      if (value <= thresholds[0]) return 3;
+      if (value <= thresholds[1]) return 2;
+      if (value <= thresholds[2]) return 1;
+      return 0;
+    }
+    if (value >= thresholds[0]) return 3;
+    if (value >= thresholds[1]) return 2;
+    if (value >= thresholds[2]) return 1;
+    return 0;
+  }
+
+  /**
+   * Итоговая оценка 0..100.
+   * Надёжность — половина веса: без света остальное неважно.
+   */
+  function grade(totals) {
+    const rel = clamp((totals.reliability - 0.80) / 0.20, 0, 1);
+    const relScore = Math.pow(rel, 1.5);
+    const costScore = clamp((60 - totals.costPerMWh) / 38, 0, 1);
+    const co2Score = clamp((700 - totals.co2Intensity) / 640, 0, 1);
+
+    const score = Math.round(100 * (0.5 * relScore + 0.2 * costScore + 0.3 * co2Score));
+
+    let title;
+    if (score >= 85) title = 'Энергетический архитектор';
+    else if (score >= 70) title = 'Главный инженер';
+    else if (score >= 55) title = 'Крепкий хозяйственник';
+    else if (score >= 35) title = 'Начальник смены';
+    else title = 'Стажёр';
+
+    return {
+      score, title,
+      reliability: stars(totals.reliability * 100, [99.5, 97, 90], false),
+      cost: stars(totals.costPerMWh, [22, 32, 44], true),
+      co2: stars(totals.co2Intensity, [150, 280, 480], true)
+    };
+  }
+
+  return {
+    BUDGET, HOURS, BASE_DEMAND, DAY_SHAPE, TECH, TECH_ORDER, DAY_TYPES,
+    makeScenario, simulate, capex, grade, stars,
+    windFactor, sunFactor, tidalFactor, clamp, mulberry32, countUnits
+  };
+});
+
+</script>
+  <script>
+/*
+ * ЭНЕРГОБАЛАНС — сцена острова на canvas.
+ * Вся графика рисуется кодом: спрайтов и внешних ассетов нет.
+ */
+(function () {
+  'use strict';
+
+  const W = 1000, H = 620;
+  const CX = 500, CY = 342;
+
+  // Точки, где строятся объекты (по часовой стрелке).
+  // coastal — площадка у самой воды, только там можно ставить приливную станцию.
+  const SLOTS = [
+    { x: 500, y: 212 },
+    { x: 664, y: 250 },
+    { x: 748, y: 352, coastal: true },
+    { x: 660, y: 448 },
+    { x: 500, y: 490, coastal: true },
+    { x: 340, y: 448 },
+    { x: 252, y: 352, coastal: true },
+    { x: 336, y: 250 }
+  ];
+
+  const SLOT_PICK_RADIUS = 58;
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+
+  function roundedRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function islandPath(ctx, k) {
+    // Неровный контур острова: суперпозиция синусов вокруг эллипса.
+    const rx = 332 * k, ry = 206 * k;
+    ctx.beginPath();
+    const steps = 120;
+    for (let i = 0; i <= steps; i++) {
+      const a = (i / steps) * Math.PI * 2;
+      const wob = 1 + 0.035 * Math.sin(a * 3 + 1.1) + 0.022 * Math.sin(a * 5 + 0.4);
+      const x = CX + Math.cos(a) * rx * wob;
+      const y = CY + Math.sin(a) * ry * wob;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+  }
+
+  function Scene(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.buildings = [];      // [{type, slot}] — по одной записи на объект
+    this.grouped = SLOTS.map(() => []);
+    this.mode = 'build';      // 'build' | 'sim'
+    this.selected = null;     // выбранная технология для постановки
+    this.hoverSlot = null;    // площадка под курсором
+    this.hoverValid = false;
+    this.effects = [];        // вспышки при постановке
+    this.hourOfDay = 10;
+    this.wind = 6;
+    this.cloud = 0.3;
+    this.blackout = false;
+    this.soc = 0.5;
+    this.rotor = 0;
+    this.time = 0;
+    this.smoke = [];
+    this.rain = [];
+    this.clouds = [];
+    this.dpr = 1;
+    this.scale = 1;
+    this.offX = 0;
+    this.offY = 0;
+    for (let i = 0; i < 7; i++) {
+      this.clouds.push({
+        x: rand(-200, 1200), y: rand(60, 520),
+        s: rand(0.7, 1.6), v: rand(0.4, 1.1), a: rand(0.5, 1)
+      });
+    }
+    this.resize();
+  }
+
+  Scene.prototype.resize = function () {
+    const rect = this.canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.dpr = dpr;
+    const cssW = Math.max(320, rect.width);
+    const cssH = Math.max(220, rect.height);
+    this.canvas.width = Math.round(cssW * dpr);
+    this.canvas.height = Math.round(cssH * dpr);
+    this.cssW = cssW;
+    this.cssH = cssH;
+    this.scale = Math.min(cssW / W, cssH / H);
+    this.offX = (cssW - W * this.scale) / 2;
+    this.offY = (cssH - H * this.scale) / 2;
+  };
+
+  Scene.prototype.setState = function (s) {
+    if (!s) return;
+    if (s.hourOfDay != null) this.hourOfDay = s.hourOfDay;
+    if (s.wind != null) this.wind = s.wind;
+    if (s.cloud != null) this.cloud = s.cloud;
+    if (s.blackout != null) this.blackout = s.blackout;
+    if (s.soc != null) this.soc = s.soc;
+    if (s.mode != null) this.mode = s.mode;
+    if (s.selected !== undefined) this.selected = s.selected;
+    if (s.buildings) this.setBuildings(s.buildings);
+  };
+
+  // Принимает список объектов [{type, slot}] и группирует их по площадкам.
+  Scene.prototype.setBuildings = function (list) {
+    this.buildings = list.map(b => ({ type: b.type, slot: b.slot }));
+    this.grouped = SLOTS.map(() => []);
+    this.buildings.forEach(b => { this.grouped[b.slot].push(b.type); });
+  };
+
+  // Площадка под точкой в координатах окна
+  Scene.prototype.pickSlot = function (clientX, clientY) {
+    const r = this.canvas.getBoundingClientRect();
+    const x = (clientX - r.left - this.offX) / this.scale;
+    const y = (clientY - r.top - this.offY) / this.scale;
+    let best = null, bestD = SLOT_PICK_RADIUS;
+    SLOTS.forEach((s, i) => {
+      const d = Math.hypot(s.x - x, (s.y - y) * 1.15);
+      if (d < bestD) { bestD = d; best = i; }
+    });
+    return best;
+  };
+
+  Scene.prototype.slotInfo = function (index) {
+    return SLOTS[index];
+  };
+
+  Scene.prototype.slotAccepts = function (index, type) {
+    if (index == null) return false;
+    const at = this.grouped[index].length;
+    if (at >= 2) return false;
+    if (type === 'tidal') return !!SLOTS[index].coastal;
+    return true;
+  };
+
+  Scene.prototype.effectAt = function (slot, type) {
+    const p = SLOTS[slot];
+    this.effects.push({ x: p.x, y: p.y, t: 0, life: 0.9, color: type === 'tidal' ? '#5fb0e8' : '#6ee7c7' });
+  };
+
+  Scene.prototype.slotFor = function () {
+    return null;
+  };
+
+  function daylight(h) {
+    if (h < 5 || h > 21) return 0;
+    const x = Math.sin((Math.PI * (h - 5)) / 16);
+    return Math.max(0, Math.pow(x, 0.62));
+  }
+
+  Scene.prototype.frame = function (dt) {
+    this.time += dt;
+    this.stepEffects(dt);
+    const ws = Math.max(2, this.wind);
+    this.rotor += dt * (0.55 + ws * 0.16);
+    for (const c of this.clouds) {
+      c.x += dt * (6 + this.wind * 2.4) * c.v;
+      if (c.x > 1250) c.x = -250;
+    }
+    // Дым из труб
+    const stacks = [];
+    this.grouped.forEach((types, slot) => {
+      types.forEach((type, k) => {
+        if (['gas', 'bio', 'diesel'].includes(type)) {
+          const p = SLOTS[slot];
+          const n = types.length;
+          const dx = n > 1 ? (k === 0 ? -22 : 22) : 0;
+          stacks.push({
+            x: p.x + dx * BUILDING_SCALE - 2,
+            y: p.y + (n > 1 ? (k === 0 ? -7 : 9) : 0)
+          });
+        }
+      });
+    });
+    this.smoke = this.smoke.filter(s => s.life > 0);
+    if (!this.blackout) {
+      stacks.forEach(st => {
+        if (Math.random() < dt * 5.5) {
+          this.smoke.push({
+            x: st.x + rand(-3, 3), y: st.y - 76 + rand(-4, 4),
+            r: rand(3, 6), life: 1, vx: rand(4, 10), vy: rand(-20, -11)
+          });
+        }
+      });
+    }
+    this.smoke.forEach(s => {
+      s.life -= dt * 0.55;
+      s.x += s.vx * dt; s.y += s.vy * dt; s.r += dt * 7;
+    });
+  };
+
+  Scene.prototype.draw = function () {
+    const ctx = this.ctx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    ctx.save();
+    ctx.translate(this.offX * this.dpr, this.offY * this.dpr);
+    ctx.scale(this.scale * this.dpr, this.scale * this.dpr);
+
+    const day = daylight(this.hourOfDay);
+    this.drawSea(ctx, day);
+    this.drawCloudShadows(ctx);
+    this.drawIsland(ctx);
+    if (this.mode === 'build') this.drawPads(ctx);
+    this.drawTown(ctx, day);
+    this.drawBuildings(ctx, day);
+    if (this.mode === 'build' && this.selected && this.hoverSlot != null) {
+      this.drawGhost(ctx, this.hoverSlot, this.selected, this.hoverValid);
+    }
+    this.drawEffects(ctx);
+    this.drawSmoke(ctx);
+    this.drawClouds(ctx);
+    this.drawRain(ctx);
+    this.drawNight(ctx, day);
+    this.drawVignette(ctx);
+    ctx.restore();
+  };
+
+  /* ----- Площадки, призрак постройки и вспышки ----- */
+
+  Scene.prototype.drawPads = function (ctx) {
+    SLOTS.forEach((s, i) => {
+      const at = this.grouped[i].length;
+      const hovered = this.hoverSlot === i;
+      const active = this.selected != null;
+      const accepts = active ? this.slotAccepts(i, this.selected) : at < 2;
+
+      // Занятые площадки не мозолят глаза: подсвечиваем только под курсором
+      if (!active && at > 0) return;
+      if (active && at > 0 && !hovered) return;
+
+      if (at >= 2) {
+        // Площадка занята полностью — тонкая метка
+        ctx.save();
+        ctx.strokeStyle = 'rgba(120, 175, 165, 0.18)';
+        ctx.setLineDash([3, 6]);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.ellipse(s.x, s.y + 2, 34, 15, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
+
+      const pulse = 0.5 + 0.5 * Math.sin(this.time * 2.4 + i);
+      ctx.save();
+      ctx.translate(s.x, s.y + 2);
+
+      // Основание площадки
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 38, 17, 0, 0, Math.PI * 2);
+      ctx.fillStyle = hovered && accepts
+        ? 'rgba(110, 231, 199, 0.20)'
+        : active
+          ? (accepts ? 'rgba(110, 231, 199, 0.10)' : 'rgba(255, 93, 93, 0.10)')
+          : 'rgba(230, 240, 235, 0.08)';
+      ctx.fill();
+
+      ctx.setLineDash(active ? [] : [5, 5]);
+      ctx.lineDashOffset = active ? 0 : -this.time * 8;
+      ctx.lineWidth = hovered ? 2.4 : 1.6;
+      ctx.strokeStyle = hovered && accepts
+        ? 'rgba(140, 245, 215, 0.95)'
+        : !accepts && active
+          ? 'rgba(255, 120, 120, 0.75)'
+          : 'rgba(200, 235, 225, ' + (0.28 + 0.18 * pulse) + ')';
+      ctx.stroke();
+
+      // Плюсик
+      if (!at) {
+        ctx.setLineDash([]);
+        ctx.strokeStyle = hovered && accepts
+          ? 'rgba(180, 255, 235, 0.95)'
+          : 'rgba(210, 240, 232, ' + (active ? 0.6 : 0.35) + ')';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-7, 0); ctx.lineTo(7, 0);
+        ctx.moveTo(0, -7); ctx.lineTo(0, 7);
+        ctx.stroke();
+      }
+
+      if (hovered && !accepts && active) {
+        ctx.strokeStyle = 'rgba(255, 110, 110, 0.9)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 46, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Название площадки при выборе
+      if (active && hovered) {
+        ctx.save();
+        ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = accepts ? 'rgba(190, 255, 235, 0.95)' : 'rgba(255, 150, 150, 0.95)';
+        ctx.fillText(s.coastal ? 'береговая площадка' : 'площадка', s.x, s.y - 34);
+        ctx.restore();
+      }
+    });
+  };
+
+  Scene.prototype.drawGhost = function (ctx, slot, type, valid) {
+    const p = SLOTS[slot];
+    const at = this.grouped[slot].length;
+    const dx = at === 1 ? 22 : 0;
+    const dy = at === 1 ? 8 : 0;
+    ctx.save();
+    ctx.globalAlpha = valid ? 0.6 : 0.3;
+    ctx.translate(p.x + dx, p.y + dy);
+    if (!valid) {
+      ctx.filter = 'grayscale(1)';
+    }
+    this.drawTech(ctx, type, 0, 0, daylight(this.hourOfDay), true);
+    ctx.restore();
+
+    if (!valid) {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.strokeStyle = 'rgba(255, 100, 100, 0.9)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-12, -12); ctx.lineTo(12, 12);
+      ctx.moveTo(12, -12); ctx.lineTo(-12, 12);
+      ctx.stroke();
+      ctx.restore();
+    }
+  };
+
+  Scene.prototype.stepEffects = function (dt) {
+    this.effects = this.effects.filter(e => (e.t += dt) < e.life);
+  };
+
+  Scene.prototype.drawEffects = function (ctx) {
+    this.effects.forEach(e => {
+      const k = e.t / e.life;
+      ctx.save();
+      ctx.globalAlpha = (1 - k) * 0.7;
+      ctx.strokeStyle = e.color;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(e.x, e.y + 2, 26 + 40 * k, 11 + 17 * k, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    });
+  };
+
+  Scene.prototype.drawSea = function (ctx, day) {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#0d4a63');
+    g.addColorStop(0.55, '#0a3b52');
+    g.addColorStop(1, '#07293a');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    // Волны
+    ctx.save();
+    ctx.strokeStyle = 'rgba(160, 225, 240, 0.16)';
+    ctx.lineWidth = 1.4;
+    for (let i = 0; i < 9; i++) {
+      const y = 40 + i * 66;
+      ctx.beginPath();
+      for (let x = 0; x <= W; x += 12) {
+        const yy = y +
+          Math.sin((x * 0.012) + this.time * 0.9 + i) * 4 +
+          Math.sin((x * 0.005) - this.time * 0.6 + i * 2) * 5;
+        if (x === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+      }
+      ctx.globalAlpha = 0.35 + 0.25 * Math.sin(i + this.time * 0.4);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Блики солнца/луны
+    const sunX = 120 + ((this.hourOfDay - 5) / 16) * 760;
+    const glow = ctx.createRadialGradient(sunX, -40, 40, sunX, -40, 420);
+    const warm = day > 0.3 ? '255, 220, 150' : '190, 215, 255';
+    glow.addColorStop(0, 'rgba(' + warm + ',' + (0.16 * Math.max(day, 0.2)) + ')');
+    glow.addColorStop(1, 'rgba(' + warm + ',0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+  };
+
+  Scene.prototype.drawCloudShadows = function (ctx) {
+    if (this.cloud < 0.25) return;
+    ctx.save();
+    ctx.fillStyle = 'rgba(2, 20, 30, 0.16)';
+    this.clouds.forEach(c => {
+      const a = this.cloud * c.a;
+      ctx.globalAlpha = 0.10 * a;
+      ctx.beginPath();
+      ctx.ellipse(c.x + 60, c.y + 120, 150 * c.s, 52 * c.s, 0.14, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.restore();
+  };
+
+  Scene.prototype.drawIsland = function (ctx) {
+    // Тень на воде
+    ctx.save();
+    ctx.globalAlpha = 0.28;
+    ctx.fillStyle = '#02161f';
+    ctx.beginPath();
+    ctx.ellipse(CX + 10, CY + 22, 344, 218, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Песчаная кромка
+    islandPath(ctx, 1.0);
+    const sand = ctx.createLinearGradient(0, CY - 200, 0, CY + 200);
+    sand.addColorStop(0, '#f0dfb2');
+    sand.addColorStop(1, '#cdb279');
+    ctx.fillStyle = sand;
+    ctx.fill();
+
+    // Мелкая прибойная пена
+    ctx.save();
+    ctx.strokeStyle = 'rgba(240, 250, 255, 0.5)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([18, 26]);
+    ctx.lineDashOffset = -this.time * 14;
+    islandPath(ctx, 1.02);
+    ctx.stroke();
+    ctx.restore();
+
+    // Луговина
+    islandPath(ctx, 0.88);
+    const grass = ctx.createLinearGradient(0, CY - 170, 0, CY + 170);
+    grass.addColorStop(0, '#6fb47a');
+    grass.addColorStop(0.5, '#579d68');
+    grass.addColorStop(1, '#3f8457');
+    ctx.fillStyle = grass;
+    ctx.fill();
+
+    // Тёмная кромка травы
+    ctx.save();
+    islandPath(ctx, 0.88);
+    ctx.strokeStyle = 'rgba(28, 70, 48, 0.35)';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+    ctx.restore();
+
+    // Текстура травы
+    ctx.save();
+    const tufts = [
+      [400, 268], [447, 288], [556, 272], [598, 300], [372, 356], [420, 330],
+      [610, 388], [576, 442], [430, 440], [366, 408], [520, 262], [318, 322],
+      [688, 330], [648, 276], [466, 462], [544, 470], [352, 300], [630, 442]
+    ];
+    tufts.forEach(([x, y], i) => {
+      ctx.strokeStyle = 'rgba(38, 92, 56, ' + (0.16 + (i % 3) * 0.05) + ')';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - 3, y - 7);
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 1, y - 8);
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 4, y - 6);
+      ctx.stroke();
+    });
+    ctx.restore();
+
+    // Камни у берега
+    ctx.save();
+    [[262, 430, 9], [726, 402, 11], [566, 214, 7], [424, 500, 8]].forEach(([x, y, r]) => {
+      ctx.fillStyle = 'rgba(160, 152, 130, 0.85)';
+      ctx.beginPath();
+      ctx.ellipse(x, y, r, r * 0.7, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 250, 235, 0.25)';
+      ctx.beginPath();
+      ctx.ellipse(x - r * 0.25, y - r * 0.3, r * 0.55, r * 0.3, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.restore();
+
+    // Причал с лодкой
+    ctx.save();
+    ctx.translate(276, 470);
+    ctx.rotate(0.62);
+
+    // Настил
+    ctx.fillStyle = '#b4855c';
+    ctx.fillRect(-48, -7, 96, 14);
+    ctx.strokeStyle = 'rgba(90, 62, 40, 0.55)';
+    ctx.lineWidth = 1.2;
+    for (let i = -44; i <= 44; i += 8) {
+      ctx.beginPath();
+      ctx.moveTo(i, -7);
+      ctx.lineTo(i, 7);
+      ctx.stroke();
+    }
+    // Сваи
+    ctx.fillStyle = '#7d5a3c';
+    [-40, -8, 24, 44].forEach(x => {
+      ctx.beginPath();
+      ctx.arc(x, 8, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.restore();
+
+    // Лодка у причала
+    ctx.save();
+    ctx.translate(322, 512);
+    ctx.rotate(0.55);
+    // Корпус
+    ctx.fillStyle = '#e9e2d1';
+    ctx.beginPath();
+    ctx.moveTo(-17, 0);
+    ctx.quadraticCurveTo(0, 9, 17, 0);
+    ctx.quadraticCurveTo(0, -8, -17, 0);
+    ctx.fill();
+    // Внутренняя часть
+    ctx.fillStyle = '#8aa8bb';
+    ctx.beginPath();
+    ctx.moveTo(-11, 0.6);
+    ctx.quadraticCurveTo(0, 5.5, 11, 0.6);
+    ctx.quadraticCurveTo(0, -4, -11, 0.6);
+    ctx.fill();
+    // Мачта
+    ctx.strokeStyle = '#8a6b4c';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-2, 0);
+    ctx.lineTo(-2, -14);
+    ctx.stroke();
+    ctx.restore();
+
+    // Тропинки только к занятым площадкам
+    if (this.buildings.length) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(226, 205, 155, 0.35)';
+      ctx.lineWidth = 9;
+      ctx.lineCap = 'round';
+      const seen = new Set();
+      for (const b of this.buildings) {
+        if (seen.has(b.slot)) continue;
+        seen.add(b.slot);
+        const s = SLOTS[b.slot];
+        const mx = (CX + s.x) / 2, my = (CY + s.y) / 2;
+        ctx.beginPath();
+        ctx.moveTo(CX, CY);
+        ctx.quadraticCurveTo(mx + 14, my - 12, s.x, s.y + 6);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Кустики и камни
+    ctx.save();
+    const dots = [
+      [400, 300, 4], [612, 296, 5], [440, 420, 4], [560, 410, 3],
+      [350, 330, 5], [660, 360, 4], [478, 250, 3], [540, 240, 4]
+    ];
+    dots.forEach(d => {
+      ctx.fillStyle = 'rgba(45, 105, 66, 0.55)';
+      ctx.beginPath();
+      ctx.ellipse(d[0], d[1], d[2] * 1.8, d[2], 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.restore();
+  };
+
+  Scene.prototype.drawTown = function (ctx, day) {
+    ctx.save();
+    ctx.translate(492, 378);
+    ctx.scale(1.14, 1.14);
+    ctx.translate(-492, -378);
+
+    const houses = [
+      { x: 470, y: 360, w: 34, h: 26, roof: '#c25b4e' },
+      { x: 512, y: 352, w: 30, h: 22, roof: '#a94f43' },
+      { x: 486, y: 396, w: 28, h: 22, roof: '#b8564a' },
+      { x: 528, y: 392, w: 26, h: 20, roof: '#8f4a41' },
+      { x: 452, y: 388, w: 24, h: 19, roof: '#c25b4e' }
+    ];
+    // Площадь
+    ctx.save();
+    ctx.fillStyle = 'rgba(232, 213, 166, 0.9)';
+    ctx.beginPath();
+    ctx.ellipse(494, 380, 62, 40, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    houses.forEach(h => {
+      // Стена
+      ctx.fillStyle = '#efe6d2';
+      ctx.fillRect(h.x, h.y, h.w, h.h);
+      // Крыша
+      ctx.fillStyle = h.roof;
+      ctx.beginPath();
+      ctx.moveTo(h.x - 4, h.y);
+      ctx.lineTo(h.x + h.w / 2, h.y - 15);
+      ctx.lineTo(h.x + h.w + 4, h.y);
+      ctx.closePath();
+      ctx.fill();
+      // Окна
+      const lit = !this.blackout && (day < 0.35 || this.hourOfDay < 7 || this.hourOfDay > 20);
+      ctx.fillStyle = lit ? '#ffd98a' : 'rgba(70, 95, 110, 0.75)';
+      ctx.fillRect(h.x + 5, h.y + 7, 7, 7);
+      ctx.fillRect(h.x + h.w - 12, h.y + 7, 7, 7);
+    });
+
+    // Фонари
+    const lamps = [[440, 352], [552, 350], [464, 414], [532, 412]];
+    lamps.forEach(([x, y]) => {
+      ctx.strokeStyle = '#3d4a52';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x, y - 16);
+      ctx.stroke();
+      ctx.fillStyle = (!this.blackout && day < 0.4) ? '#ffe6a3' : '#6f7d86';
+      ctx.beginPath();
+      ctx.arc(x, y - 18, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    ctx.restore();
+  };
+
+  Scene.prototype.drawBuildings = function (ctx, day) {
+    const list = [];
+    this.grouped.forEach((types, slot) => {
+      types.forEach((type, k) => list.push({ type, slot, k, n: types.length }));
+    });
+    list.sort((a, b) => SLOTS[a.slot].y - SLOTS[b.slot].y || a.k - b.k);
+
+    list.forEach(({ type, slot, k, n }) => {
+      const p = SLOTS[slot];
+      const dx = n > 1 ? (k === 0 ? -22 : 22) : 0;
+      const dy = n > 1 ? (k === 0 ? -6 : 8) : 0;
+      this.drawTech(ctx, type, p.x + dx, p.y + dy, day, k === 0);
+    });
+  };
+
+  // Объект под курсором (для удаления) — возвращает {slot, type} или null
+  Scene.prototype.pickBuilding = function (clientX, clientY) {
+    const slot = this.pickSlot(clientX, clientY);
+    if (slot == null || !this.grouped[slot].length) return null;
+    const types = this.grouped[slot];
+    return { slot: slot, type: types[types.length - 1] };
+  };
+
+  const BUILDING_SCALE = 1.24;
+
+  Scene.prototype.drawTech = function (ctx, type, x, y, day, primary) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(BUILDING_SCALE, BUILDING_SCALE);
+    const bx = 0, by = 0;
+
+    // Тень под объектом
+    ctx.fillStyle = 'rgba(20, 50, 40, 0.25)';
+    ctx.beginPath();
+    ctx.ellipse(bx, by + 2, 28, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (type === 'wind') this.drawTurbine(ctx, bx, by);
+    else if (type === 'solar') this.drawSolar(ctx, bx, by);
+    else if (type === 'tidal') this.drawTidal(ctx, bx, by);
+    else if (type === 'gas') this.drawPlant(ctx, bx, by, '#d96f57', '#f0a58f');
+    else if (type === 'bio') this.drawPlant(ctx, bx, by, '#86bb63', '#b6d89a', true);
+    else if (type === 'diesel') this.drawDiesel(ctx, bx, by);
+    else if (type === 'battery') this.drawBattery(ctx, bx, by, primary ? this.soc : 0.5);
+
+    ctx.restore();
+  };
+
+  Scene.prototype.drawTurbine = function (ctx, x, y) {
+    // Башня
+    const g = ctx.createLinearGradient(x - 5, 0, x + 5, 0);
+    g.addColorStop(0, '#cfd9dd');
+    g.addColorStop(0.5, '#f4f8f9');
+    g.addColorStop(1, '#aab7bd');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(x - 5.5, y);
+    ctx.lineTo(x - 2.6, y - 74);
+    ctx.lineTo(x + 2.6, y - 74);
+    ctx.lineTo(x + 5.5, y);
+    ctx.closePath();
+    ctx.fill();
+    // Гондола
+    ctx.fillStyle = '#e8eef0';
+    roundedRect(ctx, x - 7, y - 80, 14, 8, 3);
+    ctx.fill();
+    // Лопасти
+    const a = this.rotor;
+    ctx.translate(x, y - 76);
+    ctx.fillStyle = 'rgba(248, 252, 253, 0.95)';
+    for (let i = 0; i < 3; i++) {
+      ctx.save();
+      ctx.rotate(a + i * (Math.PI * 2 / 3));
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(13, -6, 34, -2.4);
+      ctx.quadraticCurveTo(13, 1.4, 0, 0);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.fillStyle = '#f8fbfc';
+    ctx.beginPath();
+    ctx.arc(0, 0, 3.4, 0, Math.PI * 2);
+    ctx.fill();
+  };
+
+  Scene.prototype.drawSolar = function (ctx, x, y) {
+    // Основание: гравийная площадка
+    ctx.fillStyle = 'rgba(120, 118, 106, 0.55)';
+    ctx.beginPath();
+    ctx.ellipse(x, y - 2, 24, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Стойки
+    ctx.strokeStyle = '#7d8b93';
+    ctx.lineWidth = 1.8;
+    [-20, 4].forEach(px => {
+      ctx.beginPath();
+      ctx.moveTo(x + px, y - 14);
+      ctx.lineTo(x + px - 1, y + 1);
+      ctx.stroke();
+    });
+
+    const panels = [[-20, -44], [4, -44], [-20, -24], [4, -24], [-8, -63], [16, -24]];
+    panels.forEach(([dx, dy]) => {
+      ctx.save();
+      ctx.translate(x + dx, y + dy);
+      ctx.fillStyle = '#2c3f63';
+      ctx.beginPath();
+      ctx.moveTo(-11, 8);
+      ctx.lineTo(11, 8);
+      ctx.lineTo(13, -6);
+      ctx.lineTo(-9, -6);
+      ctx.closePath();
+      ctx.fill();
+      // Сетка
+      ctx.strokeStyle = 'rgba(130, 190, 240, 0.65)';
+      ctx.lineWidth = 0.8;
+      for (let s = 1; s < 3; s++) {
+        const t = s / 3;
+        ctx.beginPath();
+        ctx.moveTo(-11 + 22 * t, 8);
+        ctx.lineTo(-9 + 22 * t, -6);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.moveTo(-10, 1);
+      ctx.lineTo(12, 1);
+      ctx.stroke();
+      // Блик
+      ctx.fillStyle = 'rgba(180, 220, 255, ' + (0.10 + 0.22 * Math.max(0, 1 - this.cloud)) + ')';
+      ctx.beginPath();
+      ctx.moveTo(-11, 8);
+      ctx.lineTo(11, 8);
+      ctx.lineTo(13, -6);
+      ctx.lineTo(-9, -6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    });
+
+    // Инвертор
+    ctx.fillStyle = '#c8d0d3';
+    roundedRect(ctx, x + 14, y - 12, 8, 10, 2);
+    ctx.fill();
+    ctx.fillStyle = '#7f8b90';
+    ctx.fillRect(x + 16, y - 9, 4, 2);
+  };
+
+  Scene.prototype.drawTidal = function (ctx, x, y) {
+    // Вода в заливе
+    ctx.save();
+    ctx.fillStyle = 'rgba(90, 190, 225, 0.75)';
+    ctx.beginPath();
+    ctx.ellipse(x, y + 4, 26, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    // Бетонная дуга плотины
+    ctx.strokeStyle = '#c3c9cc';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.arc(x, y + 2, 22, Math.PI * 1.08, Math.PI * 1.92);
+    ctx.stroke();
+    // Затворы
+    ctx.fillStyle = '#8fa3ad';
+    for (let i = -1; i <= 1; i++) {
+      ctx.fillRect(x + i * 11 - 3.5, y - 14, 7, 12);
+      ctx.fillStyle = '#a8d8e8';
+      ctx.fillRect(x + i * 11 - 2.5, y - 4, 5, 5);
+      ctx.fillStyle = '#8fa3ad';
+    }
+    // Турбинный домик
+    ctx.fillStyle = '#e3e9ea';
+    ctx.fillRect(x - 8, y - 26, 16, 12);
+    ctx.fillStyle = '#6b9fb3';
+    ctx.fillRect(x - 6, y - 24, 12, 4);
+  };
+
+  Scene.prototype.drawPlant = function (ctx, x, y, wall, accent, silo) {
+    // Корпус
+    ctx.fillStyle = wall;
+    roundedRect(ctx, x - 26, y - 34, 44, 36, 4);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+    roundedRect(ctx, x - 26, y - 34, 44, 12, 4);
+    ctx.fill();
+    // Труба
+    ctx.fillStyle = '#cfd6d9';
+    ctx.fillRect(x + 6, y - 62, 9, 30);
+    ctx.fillStyle = accent;
+    ctx.fillRect(x + 6, y - 62, 9, 5);
+    // Окна
+    ctx.fillStyle = 'rgba(255, 245, 220, 0.9)';
+    for (let i = 0; i < 3; i++) ctx.fillRect(x - 20 + i * 10, y - 22, 6, 7);
+    if (silo) {
+      ctx.fillStyle = '#c8d8b3';
+      ctx.beginPath();
+      ctx.ellipse(x - 32, y - 16, 9, 20, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#9fbd80';
+      ctx.beginPath();
+      ctx.ellipse(x - 32, y - 36, 9, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
+
+  Scene.prototype.drawDiesel = function (ctx, x, y) {
+    ctx.fillStyle = '#b9c3c8';
+    roundedRect(ctx, x - 22, y - 28, 32, 30, 4);
+    ctx.fill();
+    ctx.fillStyle = '#8e9aa1';
+    roundedRect(ctx, x - 22, y - 10, 32, 12, 3);
+    ctx.fill();
+    // Бак
+    ctx.fillStyle = '#d9b25c';
+    ctx.beginPath();
+    ctx.ellipse(x + 16, y - 8, 11, 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(120, 90, 30, 0.5)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    // Выхлоп
+    ctx.fillStyle = '#7d8a91';
+    ctx.fillRect(x - 4, y - 38, 6, 12);
+  };
+
+  Scene.prototype.drawBattery = function (ctx, x, y, soc) {
+    ctx.fillStyle = '#46587d';
+    roundedRect(ctx, x - 19, y - 36, 38, 38, 5);
+    ctx.fill();
+    ctx.fillStyle = '#6176a3';
+    roundedRect(ctx, x - 16, y - 33, 32, 27, 3);
+    ctx.fill();
+    // Индикаторы заряда
+    const cells = 4;
+    for (let i = 0; i < cells; i++) {
+      const on = soc > (i + 0.5) / cells;
+      ctx.fillStyle = on ? '#9be3b0' : 'rgba(150, 175, 215, 0.4)';
+      ctx.fillRect(x - 13 + i * 7, y - 29, 5, 18);
+    }
+    ctx.fillStyle = '#2f394f';
+    ctx.fillRect(x - 9, y + 1, 18, 3);
+    ctx.fillStyle = '#aeb8d8';
+    ctx.fillRect(x - 7, y + 4, 14, 2);
+  };
+
+  Scene.prototype.drawClouds = function (ctx) {
+    if (this.cloud < 0.2) return;
+    ctx.save();
+    this.clouds.forEach(c => {
+      const a = 0.42 * this.cloud * c.a;
+      if (a < 0.03) return;
+      ctx.fillStyle = 'rgba(232, 240, 244, ' + a + ')';
+      const r = 46 * c.s;
+      ctx.beginPath();
+      ctx.ellipse(c.x, c.y, r * 1.7, r * 0.62, 0.05, 0, Math.PI * 2);
+      ctx.ellipse(c.x - r * 0.8, c.y + r * 0.2, r * 0.9, r * 0.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(c.x + r * 0.9, c.y + r * 0.15, r * 1.0, r * 0.52, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.restore();
+  };
+
+  Scene.prototype.drawRain = function (ctx) {
+    const strength = this.cloud > 0.85 ? (this.cloud - 0.85) / 0.15 : 0;
+    if (strength <= 0.01) return;
+    if (this.rain.length < 140) {
+      for (let i = this.rain.length; i < 140; i++) {
+        this.rain.push({ x: rand(0, W), y: rand(0, H), l: rand(8, 18), v: rand(600, 950) });
+      }
+    }
+    ctx.save();
+    ctx.strokeStyle = 'rgba(190, 225, 240, ' + (0.28 * strength) + ')';
+    ctx.lineWidth = 1.2;
+    this.rain.forEach(d => {
+      ctx.beginPath();
+      ctx.moveTo(d.x, d.y);
+      ctx.lineTo(d.x - 3, d.y + d.l);
+      ctx.stroke();
+    });
+    ctx.restore();
+  };
+
+  Scene.prototype.stepRain = function (dt) {
+    const strength = this.cloud > 0.85 ? (this.cloud - 0.85) / 0.15 : 0;
+    if (strength <= 0.01) { this.rain.length = 0; return; }
+    this.rain.forEach(d => {
+      d.y += d.v * dt;
+      d.x -= d.v * 0.12 * dt;
+      if (d.y > H) { d.y = -20; d.x = rand(0, W + 100); }
+      if (d.x < -20) d.x = W + 20;
+    });
+  };
+
+  Scene.prototype.drawNight = function (ctx, day) {
+    if (day > 0.98) return;
+    const alpha = 0.62 * (1 - day);
+    // Холодный вечерний тон
+    const warm = (this.hourOfDay > 17 && this.hourOfDay < 21) || (this.hourOfDay > 4 && this.hourOfDay < 7);
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = warm
+      ? 'rgba(70, 40, 70, ' + alpha * 0.85 + ')'
+      : 'rgba(10, 22, 48, ' + alpha + ')';
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+
+    // Огни построек и города в темноте
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const glowA = (1 - day) * (this.blackout ? 0.12 : 0.55);
+    this.buildings.forEach(b => {
+      const p = SLOTS[b.slot];
+      const col = b.type === 'gas' ? '255, 180, 120'
+        : b.type === 'bio' ? '180, 240, 150'
+          : b.type === 'diesel' ? '255, 200, 140'
+            : b.type === 'battery' ? '150, 170, 255' : '255, 240, 200';
+      const g = ctx.createRadialGradient(p.x, p.y - 12, 0, p.x, p.y - 12, 52);
+      g.addColorStop(0, 'rgba(' + col + ',' + 0.22 * glowA + ')');
+      g.addColorStop(1, 'rgba(' + col + ',0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y - 12, 52, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    if (!this.blackout) {
+      const g = ctx.createRadialGradient(492, 378, 0, 492, 378, 96);
+      g.addColorStop(0, 'rgba(255, 214, 140,' + 0.30 * glowA + ')');
+      g.addColorStop(1, 'rgba(255, 214, 140,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(492, 378, 96, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Авария: пульсирующая красная подсветка
+    if (this.blackout) {
+      const pulse = 0.10 + 0.07 * Math.sin(this.time * 5);
+      ctx.save();
+      const g = ctx.createRadialGradient(CX, CY, 40, CX, CY, 330);
+      g.addColorStop(0, 'rgba(255, 90, 90, 0)');
+      g.addColorStop(0.75, 'rgba(255, 70, 70, ' + pulse + ')');
+      g.addColorStop(1, 'rgba(255, 70, 70, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+  };
+
+  Scene.prototype.drawSmoke = function (ctx) {
+    ctx.save();
+    this.smoke.forEach(s => {
+      ctx.fillStyle = 'rgba(226, 232, 234, ' + Math.max(0, s.life * 0.5) + ')';
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.restore();
+  };
+
+  Scene.prototype.drawVignette = function (ctx) {
+    const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 0.95);
+    g.addColorStop(0, 'rgba(0, 20, 30, 0)');
+    g.addColorStop(1, 'rgba(0, 15, 25, 0.45)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  };
+
+  window.Scene = Scene;
+  window.SceneSlots = SLOTS;
+})();
+
+</script>
+  <script>
+/*
+ * ЭНЕРГОБАЛАНС — игровой цикл, постановка объектов и интерфейс.
+ */
+(function () {
+  'use strict';
+
+  const EI = window.EI;
+  const HOUR_MS = 250;       // длительность игрового часа при ×1
+  const $ = sel => document.querySelector(sel);
+
+  const ICONS = {
+    wind: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 21V11"/><circle cx="12" cy="9" r="1.6" fill="currentColor" stroke="none"/><path d="M12 7.4 11.2 2M13.4 8.6l4.4-3.6M10.6 8.6 6.2 5"/></svg>',
+    solar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>',
+    tidal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M2 9c2.2-2 4-2 6 0s3.8 2 6 0 3.8-2 6 0"/><path d="M2 15c2.2-2 4-2 6 0s3.8 2 6 0 3.8-2 6 0"/><path d="M2 21c2.2-2 4-2 6 0s3.8 2 6 0 3.8-2 6 0"/></svg>',
+    gas: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2c2.5 4-1 5 0 8 1.6-1 2.4-2.4 2.6-4 2.2 2.6 3.4 5.2 3.4 8a7 7 0 0 1-14 0c0-3.6 2.2-6.6 4.4-9 0 2 .6 3.2 1.6 4 .4-3 .2-5 2-7z"/></svg>',
+    bio: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21c-5-2-7-6-7-10 4 0 7 1 9 4"/><path d="M12 21c5-2 7-6 7-10-4 0-7 1-9 4"/><path d="M12 21V9"/></svg>',
+    diesel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V8a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v12"/><path d="M2 20h16"/><path d="M14 11h3l3 3v6"/><path d="M7 10h4"/></svg>',
+    battery: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="15" height="10" rx="2"/><path d="M21 10v4"/><path d="M10.5 9.5 8 12.5h3l-.5 2 2.5-3h-3z" fill="currentColor" stroke="none"/></svg>'
+  };
+
+  const DAY_META = {
+    normal: { icon: '🌥', label: 'переменная облачность' },
+    windy: { icon: '💨', label: 'ветрено' },
+    calm: { icon: '🌫', label: 'штиль и низкие облака' },
+    storm: { icon: '⛈', label: 'шторм' },
+    sunny: { icon: '☀️', label: 'ясно' },
+    heat: { icon: '🔥', label: 'жара' }
+  };
+
+  const state = {
+    seed: 0,
+    scenario: null,
+    buildings: [],       // [{type, slot}] — по одной записи на объект
+    phase: 'build',
+    selected: null,      // выбранная технология
+    hoverSlot: null,
+    sim: null,
+    hour: 0,
+    playing: false,
+    speed: 1,
+    acc: 0,
+    finished: false
+  };
+
+  let scene = null;
+  let suppressClick = false;
+  let toastTimer = 0;
+
+  /* ---------------- Утилиты ---------------- */
+
+  function fmt(n, d) {
+    return Number(n).toLocaleString('ru-RU', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 });
+  }
+
+  function randomSeed() {
+    return Math.floor(Math.random() * 9000) + 1000;
+  }
+
+  // localStorage может быть недоступен при открытии файла напрямую
+  function storageGet(key) {
+    try { return localStorage.getItem(key); } catch (e) { return null; }
+  }
+
+  function storageSet(key, value) {
+    try { localStorage.setItem(key, value); } catch (e) { /* ignore */ }
+  }
+
+  function units() {
+    return state.buildings.map(b => b.type);
+  }
+
+  function costOf(type) {
+    return EI.TECH[type].cost;
+  }
+
+  function spent() {
+    return state.buildings.reduce((s, b) => s + costOf(b.type), 0);
+  }
+
+  function left() {
+    return EI.BUDGET - spent();
+  }
+
+  function byType() {
+    const m = {};
+    state.buildings.forEach(b => { m[b.type] = (m[b.type] || 0) + 1; });
+    return m;
+  }
+
+  function fmtCap(n) {
+    return fmt(n, n % 1 ? 1 : 0);
+  }
+
+  function toast(text) {
+    const el = $('#toast');
+    el.textContent = text;
+    el.hidden = false;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      el.classList.remove('show');
+      setTimeout(() => { el.hidden = true; }, 220);
+    }, 2200);
+  }
+
+  /* ---------------- Строительство ---------------- */
+
+  function renderShop() {
+    const shop = $('#shop');
+    shop.innerHTML = '';
+    const counts = byType();
+    const rest = left();
+
+    EI.TECH_ORDER.forEach(id => {
+      const t = EI.TECH[id];
+      const affordable = t.cost <= rest;
+      const hasRoom = hasSpaceFor(id);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'card' + (state.selected === id ? ' selected' : '');
+      btn.style.setProperty('--tech-color', t.color);
+      btn.disabled = !affordable || !hasRoom;
+      btn.title = t.desc;
+      btn.dataset.tech = id;
+      btn.innerHTML =
+        '<span class="card-icon">' + ICONS[id] + '</span>' +
+        '<span>' +
+          '<span class="card-name">' + t.name +
+            (counts[id] ? '<em class="card-count">×' + counts[id] + '</em>' : '') + '</span>' +
+          '<span class="card-sub">' + t.tagline + '</span>' +
+        '</span>' +
+        '<span class="card-cost">' + t.cost + '<small>кр.</small></span>';
+      btn.addEventListener('click', e => {
+        if (suppressClick) { suppressClick = false; return; }
+        selectTech(id);
+      });
+      attachDrag(btn, id);
+      shop.appendChild(btn);
+    });
+  }
+
+  function countFreeSlots() {
+    let n = 0;
+    for (let i = 0; i < 8; i++) {
+      if (scene.grouped[i].length < 2) n++;
+    }
+    return n;
+  }
+
+  function renderBudget() {
+    const rest = left();
+    $('#budgetLeft').textContent = rest;
+    $('#spent').textContent = spent();
+    const bar = $('#budgetBar');
+    bar.style.width = Math.min(100, (spent() / EI.BUDGET) * 100) + '%';
+    bar.classList.toggle('low', rest <= 60);
+
+    const cap = state.buildings.reduce((s, b) => s + EI.TECH[b.type].capacity, 0);
+    $('#totalCap').textContent = fmtCap(cap);
+  }
+
+  function renderPlan() {
+    const plan = $('#plan');
+    plan.innerHTML = '';
+    if (!state.buildings.length) {
+      plan.innerHTML = '<p class="empty">Пока пусто. Выберите технологию слева и поставьте её на площадку острова.</p>';
+      return;
+    }
+    const counts = byType();
+    EI.TECH_ORDER.forEach(id => {
+      if (!counts[id]) return;
+      const t = EI.TECH[id];
+      const row = document.createElement('div');
+      row.className = 'plan-row';
+      row.style.setProperty('--tech-color', t.color);
+      row.innerHTML =
+        '<span class="plan-dot"></span>' +
+        '<span class="plan-name"><b>' + t.name + '</b> ×' + counts[id] + '</span>' +
+        '<span class="plan-cap">' + fmtCap(t.capacity * counts[id]) + ' МВт</span>' +
+        '<button class="plan-del" type="button" aria-label="Убрать ' + t.name + '">×</button>';
+      row.querySelector('.plan-del').addEventListener('click', () => removeType(id));
+      plan.appendChild(row);
+    });
+  }
+
+  function renderForecast() {
+    const box = $('#forecast');
+    box.innerHTML = '';
+    state.scenario.days.forEach((type, d) => {
+      const meta = DAY_META[type];
+      const row = document.createElement('div');
+      row.className = 'fc-row';
+      row.innerHTML =
+        '<span class="fc-day">День ' + (d + 1) + '</span>' +
+        '<span class="fc-icon">' + meta.icon + '</span>' +
+        '<span class="fc-text">' + meta.label + '</span>';
+      box.appendChild(row);
+    });
+    state.scenario.notes.forEach(n => {
+      const row = document.createElement('div');
+      row.className = 'fc-row fc-note';
+      row.innerHTML =
+        '<span class="fc-day">День ' + (n.day + 1) + '</span>' +
+        '<span class="fc-icon">!</span>' +
+        '<span class="fc-text">' + n.text + '</span>';
+      box.appendChild(row);
+    });
+  }
+
+  function refreshBuildUI() {
+    renderShop();
+    renderBudget();
+    renderPlan();
+    updateHint();
+    $('#startWeek').disabled = state.buildings.length === 0;
+  }
+
+  function selectTech(id) {
+    if (state.phase !== 'build') return;
+    const t = EI.TECH[id];
+    if (t.cost > left()) {
+      toast('Не хватает бюджета: нужно ' + t.cost + ' кр., осталось ' + left());
+      return;
+    }
+    if (countFreeSlots() === 0) {
+      toast('Все площадки заняты. Уберите что-нибудь: клик по постройке.');
+      return;
+    }
+    if (!hasSpaceFor(id)) {
+      toast(id === 'tidal'
+        ? 'Все береговые площадки заняты'
+        : 'Для этой технологии нет свободных площадок');
+      return;
+    }
+    state.selected = state.selected === id ? null : id;
+    scene.selected = state.selected;
+    scene.mode = 'build';
+    refreshBuildUI();
+    renderShop();
+  }
+
+  function clearSelection() {
+    state.selected = null;
+    state.hoverSlot = null;
+    scene.selected = null;
+    scene.hoverSlot = null;
+    updateHint();
+    renderShop();
+  }
+
+  function placeAt(slot) {
+    const type = state.selected;
+    if (!type) return;
+    if (!scene.slotAccepts(slot, type)) {
+      toast(type === 'tidal' ? 'Приливная станция ставится только на береговые площадки' : 'Площадка занята');
+      return;
+    }
+    if (costOf(type) > left()) {
+      toast('Не хватает бюджета');
+      clearSelection();
+      return;
+    }
+    state.buildings.push({ type, slot });
+    scene.setBuildings(state.buildings);
+    scene.effectAt(slot, type);
+    refreshBuildUI();
+
+    // Оставляем выбор активным, если можно поставить ещё
+    if (costOf(type) > left() || !hasSpaceFor(type)) clearSelection();
+    else renderShop();
+  }
+
+  function hasSpaceFor(type) {
+    for (let i = 0; i < 8; i++) {
+      if (scene.slotAccepts(i, type)) return true;
+    }
+    return false;
+  }
+
+  function removeAt(slot) {
+    if (state.phase !== 'build') return;
+    const idx = state.buildings.map(b => b.slot).lastIndexOf(slot);
+    if (idx < 0) return;
+    const [removed] = state.buildings.splice(idx, 1);
+    scene.setBuildings(state.buildings);
+    toast('Убрано: ' + EI.TECH[removed.type].name + ' (+' + costOf(removed.type) + ' кр.)');
+    refreshBuildUI();
+  }
+
+  function removeType(type) {
+    const idx = state.buildings.map(b => b.type).lastIndexOf(type);
+    if (idx < 0) return;
+    const removed = state.buildings.splice(idx, 1)[0];
+    scene.setBuildings(state.buildings);
+    toast('Убрано: ' + EI.TECH[type].name + ' (+' + costOf(type) + ' кр.)');
+    refreshBuildUI();
+  }
+
+  function updateHint() {
+    const hint = $('#placeHint');
+    if (state.phase !== 'build' || !state.selected) {
+      hint.hidden = true;
+      return;
+    }
+    const t = EI.TECH[state.selected];
+    hint.hidden = false;
+    hint.innerHTML = '<b style="color:' + t.color + '">' + t.name + '</b>' +
+      ' · кликните площадку на острове' +
+      '<span class="hint-key">Esc — отмена</span>';
+  }
+
+  /* ---------------- Перетаскивание с карточки ---------------- */
+
+  function attachDrag(card, techId) {
+    let startX = 0, startY = 0, dragging = false, ghost = null;
+
+    card.addEventListener('pointerdown', e => {
+      if (card.disabled || state.phase !== 'build') return;
+      startX = e.clientX; startY = e.clientY;
+      dragging = false;
+
+      function move(ev) {
+        if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) > 8) {
+          dragging = true;
+          state.selected = techId;
+          scene.selected = techId;
+          scene.mode = 'build';
+          updateHint();
+          renderShop();
+          ghost = document.createElement('div');
+          ghost.className = 'drag-ghost';
+          ghost.style.setProperty('--tech-color', EI.TECH[techId].color);
+          ghost.innerHTML = ICONS[techId];
+          document.body.appendChild(ghost);
+        }
+        if (dragging) {
+          ghost.style.left = ev.clientX + 'px';
+          ghost.style.top = ev.clientY + 'px';
+          const slot = scene.pickSlot(ev.clientX, ev.clientY);
+          state.hoverSlot = slot;
+          scene.hoverSlot = slot;
+          scene.hoverValid = slot != null && scene.slotAccepts(slot, techId);
+        }
+      }
+
+      function up(ev) {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        if (dragging) {
+          suppressClick = true;
+          setTimeout(() => { suppressClick = false; }, 0);
+          if (ghost) ghost.remove();
+          const slot = scene.pickSlot(ev.clientX, ev.clientY);
+          scene.hoverSlot = null;
+          state.hoverSlot = null;
+          if (slot != null) placeAt(slot);
+          else clearSelection();
+        }
+      }
+
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+    });
+  }
+
+  /* ---------------- Сцена: мышь и клавиатура ---------------- */
+
+  function bindScene() {
+    const canvas = $('#island');
+
+    canvas.addEventListener('pointermove', e => {
+      if (state.phase !== 'build') return;
+      const slot = scene.pickSlot(e.clientX, e.clientY);
+      state.hoverSlot = slot;
+      scene.hoverSlot = slot;
+      scene.hoverValid = slot != null && state.selected != null && scene.slotAccepts(slot, state.selected);
+      canvas.style.cursor = state.selected ? 'crosshair' : (slot != null && scene.grouped[slot].length ? 'pointer' : 'default');
+      showTooltip(e, slot);
+    });
+
+    canvas.addEventListener('pointerleave', () => {
+      scene.hoverSlot = null;
+      state.hoverSlot = null;
+      hideTooltip();
+    });
+
+    canvas.addEventListener('click', e => {
+      if (state.phase !== 'build') return;
+      if (suppressClick) { suppressClick = false; return; }
+      const slot = scene.pickSlot(e.clientX, e.clientY);
+      if (slot == null) { clearSelection(); return; }
+      if (state.selected) placeAt(slot);
+      else if (scene.grouped[slot].length) removeAt(slot);
+    });
+
+    canvas.addEventListener('contextmenu', e => {
+      if (state.selected) { e.preventDefault(); clearSelection(); }
+    });
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') clearSelection();
+    });
+  }
+
+  function showTooltip(e, slot) {
+    const tip = $('#tooltip');
+    if (state.phase !== 'build' || slot == null) { tip.hidden = true; return; }
+    const types = scene.grouped[slot];
+    if (!types.length && !state.selected) { tip.hidden = true; return; }
+
+    let html;
+    if (state.selected) {
+      const ok = scene.slotAccepts(slot, state.selected);
+      html = ok
+        ? '<b>' + EI.TECH[state.selected].name + '</b><span>поставить сюда · ' +
+          EI.TECH[state.selected].cost + ' кр.</span>'
+        : '<b>Нельзя</b><span>' +
+          (state.selected === 'tidal' ? 'нужна береговая площадка' : 'площадка занята') + '</span>';
+      tip.classList.toggle('bad', !ok);
+    } else {
+      const type = types[types.length - 1];
+      html = '<b>' + EI.TECH[type].name + '</b><span>' +
+        EI.TECH[type].capacity + ' МВт · клик, чтобы убрать</span>';
+      tip.classList.remove('bad');
+    }
+    tip.innerHTML = html;
+    tip.hidden = false;
+
+    const stage = $('.stage').getBoundingClientRect();
+    const x = Math.min(e.clientX - stage.left + 16, stage.width - 190);
+    const y = Math.max(8, e.clientY - stage.top - 12);
+    tip.style.left = x + 'px';
+    tip.style.top = y + 'px';
+  }
+
+  function hideTooltip() {
+    $('#tooltip').hidden = true;
+  }
+
+  /* ---------------- Неделя ---------------- */
+
+  function startWeek() {
+    if (!state.buildings.length || spent() > EI.BUDGET) return;
+    state.selected = null;
+    scene.selected = null;
+    state.sim = EI.simulate(state.scenario, units());
+    state.phase = 'sim';
+    state.hour = 0;
+    state.acc = 0;
+    state.playing = true;
+    state.finished = false;
+    scene.mode = 'sim';
+    scene.hoverSlot = null;
+    hideTooltip();
+
+    $('#buildPane').hidden = true;
+    $('#livePane').hidden = false;
+    $('#controls').hidden = false;
+    $('#placeHint').hidden = true;
+    $('#pillPhase').textContent = 'Симуляция';
+    $('#pillAlert').hidden = true;
+    $('#playBtn').textContent = '❚❚';
+    $('#toResults').hidden = true;
+    updateHour();
+  }
+
+  function backToBuild() {
+    state.phase = 'build';
+    state.playing = false;
+    state.finished = false;
+    state.sim = null;
+    state.hour = 0;
+    scene.mode = 'build';
+    scene.setState({ hourOfDay: 10, wind: 6, cloud: 0.35, blackout: false, soc: 0.5 });
+    scene.setBuildings(state.buildings);
+
+    $('#buildPane').hidden = false;
+    $('#livePane').hidden = true;
+    $('#controls').hidden = true;
+    $('#pillPhase').textContent = 'Строительство';
+    $('#pillAlert').hidden = true;
+    $('#alert').hidden = true;
+    $('#toResults').hidden = true;
+
+    refreshBuildUI();
+    drawChart(null);
+  }
+
+  function updateHour() {
+    if (!state.sim) return;
+    const h = state.sim.hours[state.hour];
+    if (!h) return;
+
+    const day = Math.floor(state.hour / 24) + 1;
+    const hh = String(state.hour % 24).padStart(2, '0');
+    $('#clockDay').textContent = 'День ' + day;
+    $('#clockTime').textContent = hh + ':00';
+    $('#clockWeather').textContent =
+      'ветер ' + fmt(state.scenario.wind[state.hour], 1) + ' м/с · облачность ' +
+      Math.round(state.scenario.cloud[state.hour] * 100) + '%';
+
+    const supplyTotal = h.wind + h.solar + h.tidal + h.battOut + h.gas + h.bio + h.diesel;
+    $('#mDemand').textContent = fmt(h.demand, 1);
+    $('#mSupply').textContent = fmt(supplyTotal, 1);
+    $('#mSoc').textContent = Math.round(h.soc * 100);
+    $('#mCost').textContent = fmt(h.cost, 0);
+    $('#mCo2').textContent = fmt(h.co2, 1);
+
+    const elapsed = state.sim.hours.slice(0, state.hour + 1);
+    const dSum = elapsed.reduce((s, x) => s + x.demand, 0);
+    const uSum = elapsed.reduce((s, x) => s + x.unserved, 0);
+    $('#mRel').textContent = fmt(dSum ? ((dSum - uSum) / dSum) * 100 : 100, 1);
+
+    const blackout = h.unserved > 0.005;
+    $('#pillAlert').hidden = !blackout;
+    $('#alert').hidden = !blackout;
+    if (blackout) {
+      $('#alert').textContent = 'Дефицит ' + fmt(h.unserved, 2) +
+        ' МВт: часть острова без света. Нужна другая смесь источников.';
+    }
+
+    // Состав выработки
+    const legend = $('#legend');
+    legend.innerHTML = '';
+    const parts = [
+      ['wind', 'Ветер', '#6ed3c4'], ['solar', 'Солнце', '#f6c85f'], ['tidal', 'Прилив', '#5fb0e8'],
+      ['battOut', 'Аккумулятор', '#8f9bf0'], ['gas', 'Газ', '#e8836b'],
+      ['bio', 'Био', '#9fd07a'], ['diesel', 'Дизель', '#c9a3d8']
+    ];
+    parts.forEach(([key, label, color]) => {
+      if (h[key] < 0.02) return;
+      const li = document.createElement('li');
+      li.style.setProperty('--c', color);
+      li.innerHTML = '<i></i><span>' + label + '</span><b>' + fmt(h[key], 1) + ' МВт</b>';
+      legend.appendChild(li);
+    });
+    if (h.battIn > 0.02) {
+      const li = document.createElement('li');
+      li.style.setProperty('--c', '#8f9bf0');
+      li.innerHTML = '<i style="opacity:.45"></i><span>Зарядка</span><b>−' + fmt(h.battIn, 1) + ' МВт</b>';
+      legend.appendChild(li);
+    }
+    if (!legend.children.length) {
+      legend.innerHTML = '<li><span>Нет выработки</span><b>0 МВт</b></li>';
+    }
+
+    scene.setState({
+      hourOfDay: state.hour % 24,
+      wind: state.scenario.wind[state.hour],
+      cloud: state.scenario.cloud[state.hour],
+      blackout,
+      soc: h.soc
+    });
+
+    drawChart(state.hour);
+  }
+
+  function tick(dt) {
+    if (state.phase !== 'sim' || !state.playing || state.finished) return;
+    if (state.speed === 0) {
+      state.hour = EI.HOURS - 1;
+      updateHour();
+      finishWeek();
+      return;
+    }
+    state.acc += dt * 1000 * state.speed;
+    while (state.acc >= HOUR_MS) {
+      state.acc -= HOUR_MS;
+      state.hour += 1;
+      if (state.hour >= EI.HOURS) {
+        state.hour = EI.HOURS - 1;
+        updateHour();
+        finishWeek();
+        return;
+      }
+      updateHour();
+    }
+  }
+
+  function finishWeek() {
+    if (state.finished) return;
+    state.finished = true;
+    state.playing = false;
+    $('#playBtn').textContent = '▶';
+    $('#pillPhase').textContent = 'Неделя прожита';
+    $('#toResults').hidden = false;
+    setTimeout(showResults, 450);
+  }
+
+  /* ---------------- Итоги ---------------- */
+
+  function starsHTML(n) {
+    let s = '';
+    for (let i = 0; i < 3; i++) s += i < n ? '★' : '<span class="off">★</span>';
+    return s;
+  }
+
+  function showResults() {
+    const totals = state.sim.totals;
+    const g = EI.grade(totals);
+    const ring = $('#ringFg');
+    const C = 2 * Math.PI * 52;
+
+    $('#scoreNum').textContent = '0';
+    $('#resSub').textContent = g.title + ' · неделя #' + state.seed;
+    ring.style.stroke = g.score >= 85 ? '#6ee7c7' : g.score >= 55 ? '#ffd98a' : '#ff8a7a';
+    ring.style.strokeDashoffset = C;
+
+    const rows = [
+      {
+        label: 'Надёжность', value: fmt(totals.reliability * 100, 2) + ' %',
+        sub: totals.blackoutHours ? totals.blackoutHours + ' ч с отключениями' : 'без отключений',
+        stars: g.reliability, cls: g.reliability === 3 ? 'good' : g.reliability <= 1 ? 'bad' : ''
+      },
+      {
+        label: 'Стоимость энергии', value: fmt(totals.costPerMWh, 1) + ' кр./МВт·ч',
+        sub: 'всего ' + fmt(totals.cost, 0) + ' кредитов', stars: g.cost,
+        cls: g.cost === 3 ? 'good' : g.cost <= 1 ? 'warn' : ''
+      },
+      {
+        label: 'Выбросы', value: fmt(totals.co2Intensity, 0) + ' г CO₂/кВт·ч',
+        sub: fmt(totals.co2, 1) + ' т за неделю', stars: g.co2,
+        cls: g.co2 === 3 ? 'good' : g.co2 <= 1 ? 'warn' : ''
+      },
+      {
+        label: 'Доля ВИЭ', value: fmt(totals.renewableShare * 100, 0) + ' %',
+        sub: 'ветер, солнце и прилив', stars: null, cls: ''
+      },
+      {
+        label: 'Бюджет', value: spent() + ' из ' + EI.BUDGET,
+        sub: 'осталось ' + left() + ' кредитов', stars: null, cls: ''
+      }
+    ];
+
+    $('#resultMetrics').innerHTML = rows.map(r =>
+      '<div class="res-row ' + r.cls + '">' +
+        '<div><div class="res-label">' + r.label + '</div>' +
+        '<div class="res-sub-line">' + r.sub + '</div></div>' +
+        '<div class="res-value">' + r.value + '</div>' +
+        '<div class="res-stars">' + (r.stars == null ? '' : starsHTML(r.stars)) + '</div>' +
+      '</div>').join('');
+
+    $('#results').classList.add('open');
+
+    requestAnimationFrame(() => { ring.style.strokeDashoffset = C * (1 - g.score / 100); });
+    let n = 0;
+    const timer = setInterval(() => {
+      n = Math.min(g.score, n + Math.max(1, Math.round(g.score / 28)));
+      $('#scoreNum').textContent = n;
+      if (n >= g.score) clearInterval(timer);
+    }, 28);
+
+    const best = Number(storageGet('eb_best') || 0);
+    if (g.score > best) {
+      storageSet('eb_best', String(g.score));
+      updateBest();
+    }
+  }
+
+  function updateBest() {
+    const best = Number(storageGet('eb_best') || 0);
+    const chip = $('#bestChip');
+    chip.hidden = best <= 0;
+    chip.textContent = 'рекорд: ' + best;
+  }
+
+  /* ---------------- График ---------------- */
+
+  function drawChart(progressHour) {
+    const canvas = $('#chart');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width < 10) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) {
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+    }
+    const w = rect.width, hgt = rect.height;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, hgt);
+
+    const pad = { l: 2, r: 2, t: 6, b: 14 };
+    const plotW = w - pad.l - pad.r;
+    const plotH = hgt - pad.t - pad.b;
+    const maxY = 13;
+    const xAt = i => pad.l + (i / (EI.HOURS - 1)) * plotW;
+    const yAt = v => pad.t + plotH - Math.min(1, v / maxY) * plotH;
+
+    const hours = state.sim ? state.sim.hours : null;
+
+    ctx.strokeStyle = 'rgba(140, 190, 205, 0.13)';
+    ctx.fillStyle = 'rgba(147, 174, 187, 0.7)';
+    ctx.font = '9px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    for (let d = 0; d <= 7; d++) {
+      const x = xAt(Math.min(EI.HOURS - 1, d * 24));
+      ctx.beginPath();
+      ctx.moveTo(x, pad.t);
+      ctx.lineTo(x, pad.t + plotH);
+      ctx.stroke();
+      if (d < 7) ctx.fillText('Д' + (d + 1), pad.l + ((d + 0.5) / 7) * plotW, hgt - 3);
+    }
+
+    const demand = state.scenario.demand;
+    ctx.beginPath();
+    for (let i = 0; i < EI.HOURS; i++) {
+      const x = xAt(i), y = yAt(demand[i]);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = 'rgba(243, 246, 250, 0.75)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    if (!hours) {
+      ctx.fillStyle = 'rgba(147, 174, 187, 0.55)';
+      ctx.textAlign = 'right';
+      ctx.fillText('прогноз спроса до начала недели', w - 6, pad.t + 12);
+      return;
+    }
+
+    const last = Math.max(0, Math.min(EI.HOURS - 1, progressHour));
+    const stack = ['wind', 'solar', 'tidal', 'battOut', 'gas', 'bio', 'diesel'];
+    const colors = {
+      wind: 'rgba(110, 211, 196, 0.55)', solar: 'rgba(246, 200, 95, 0.55)',
+      tidal: 'rgba(95, 176, 232, 0.55)', battOut: 'rgba(143, 155, 240, 0.55)',
+      gas: 'rgba(232, 131, 107, 0.55)', bio: 'rgba(159, 208, 122, 0.55)',
+      diesel: 'rgba(201, 163, 216, 0.55)'
+    };
+
+    const cum = new Array(EI.HOURS).fill(0);
+    for (const key of stack) {
+      ctx.beginPath();
+      for (let i = 0; i <= last; i++) ctx.lineTo(xAt(i), yAt(cum[i]));
+      for (let i = last; i >= 0; i--) {
+        cum[i] += hours[i][key];
+        ctx.lineTo(xAt(i), yAt(cum[i]));
+      }
+      ctx.closePath();
+      ctx.fillStyle = colors[key];
+      ctx.fill();
+    }
+
+    ctx.beginPath();
+    for (let i = 0; i <= last; i++) {
+      const deficit = hours[i].unserved;
+      if (deficit > 0.001) {
+        const x = xAt(i);
+        ctx.moveTo(x, yAt(hours[i].demand));
+        ctx.lineTo(x, yAt(hours[i].demand - deficit));
+      }
+    }
+    ctx.strokeStyle = 'rgba(255, 93, 93, 0.9)';
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+
+    const mx = xAt(last);
+    ctx.strokeStyle = 'rgba(110, 231, 199, 0.5)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(mx, pad.t);
+    ctx.lineTo(mx, pad.t + plotH);
+    ctx.stroke();
+    ctx.fillStyle = '#6ee7c7';
+    ctx.beginPath();
+    ctx.arc(mx, yAt(demand[last]), 2.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  /* ---------------- Модальные окна ---------------- */
+
+  const openModal = id => $(id).classList.add('open');
+  const closeModal = id => $(id).classList.remove('open');
+
+  function resetToBuild(newSeed) {
+    if (newSeed) state.seed = randomSeed();
+    state.scenario = EI.makeScenario(state.seed);
+    state.buildings = [];
+    state.sim = null;
+    state.hour = 0;
+    state.acc = 0;
+    state.playing = false;
+    state.phase = 'build';
+    state.finished = false;
+
+    scene.setBuildings([]);
+    scene.mode = 'build';
+    scene.selected = null;
+    scene.hoverSlot = null;
+    scene.setState({ hourOfDay: 10, wind: 6, cloud: 0.35, blackout: false, soc: 0.5 });
+    clearSelection();
+
+    $('#seedChip').textContent = 'неделя #' + state.seed;
+    $('#buildPane').hidden = false;
+    $('#livePane').hidden = true;
+    $('#controls').hidden = true;
+    $('#pillPhase').textContent = 'Строительство';
+    $('#pillAlert').hidden = true;
+    $('#alert').hidden = true;
+    $('#toResults').hidden = true;
+
+    renderForecast();
+    refreshBuildUI();
+    drawChart(null);
+  }
+
+  /* ---------------- Запуск ---------------- */
+
+  function init() {
+    scene = new window.Scene($('#island'));
+    updateBest();
+
+    const params = new URLSearchParams(location.search);
+    const seedParam = Number(params.get('seed'));
+    state.seed = Number.isFinite(seedParam) && seedParam > 0 ? seedParam : randomSeed();
+    state.scenario = EI.makeScenario(state.seed);
+    $('#seedChip').textContent = 'неделя #' + state.seed;
+
+    renderForecast();
+    refreshBuildUI();
+    bindScene();
+
+    $('#startWeek').addEventListener('click', startWeek);
+    $('#resetBuild').addEventListener('click', () => {
+      state.buildings = [];
+      scene.setBuildings([]);
+      clearSelection();
+      renderBudget();
+      renderPlan();
+      refreshBuildUI();
+    });
+
+    $('#helpBtn').addEventListener('click', () => openModal('#help'));
+    $('#helpClose').addEventListener('click', () => closeModal('#help'));
+    $('#introRules').addEventListener('click', () => { closeModal('#intro'); openModal('#help'); });
+    $('#introStart').addEventListener('click', () => closeModal('#intro'));
+    $('#resClose').addEventListener('click', () => closeModal('#results'));
+    $('#toResults').addEventListener('click', showResults);
+    $('#editPlan').addEventListener('click', backToBuild);
+
+    $('#playAgain').addEventListener('click', () => { closeModal('#results'); resetToBuild(true); });
+    $('#replaySeed').addEventListener('click', () => { closeModal('#results'); resetToBuild(false); });
+
+    $('#playBtn').addEventListener('click', () => {
+      if (state.finished) return;
+      state.playing = !state.playing;
+      $('#playBtn').textContent = state.playing ? '❚❚' : '▶';
+    });
+    $('#speeds').addEventListener('click', e => {
+      const btn = e.target.closest('.speed');
+      if (!btn) return;
+      state.speed = Number(btn.dataset.speed);
+      document.querySelectorAll('.speed').forEach(b => b.classList.toggle('on', b === btn));
+    });
+
+    document.addEventListener('keydown', e => {
+      if (e.code === 'Space' && state.phase === 'sim') {
+        e.preventDefault();
+        $('#playBtn').click();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      scene.resize();
+      drawChart(state.sim ? state.hour : null);
+    });
+
+    drawChart(null);
+
+    let last = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      scene.frame(dt);
+      scene.stepRain(dt);
+      if (state.phase === 'sim') tick(dt);
+      scene.draw();
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+
+    const skipIntro = params.get('intro') === '0';
+    if (!skipIntro) setTimeout(() => openModal('#intro'), 260);
+
+    // Демо-режим для проверки вёрстки: ?demo=1&seed=12345&hour=36
+    if (params.get('demo') === '1') {
+      const plan = [
+        ['wind', 0], ['wind', 2], ['gas', 1], ['battery', 4]
+      ];
+      plan.forEach(([type, slot]) => {
+        if (EI.TECH[type].cost <= left() && scene.slotAccepts(slot, type)) {
+          state.buildings.push({ type, slot });
+        }
+      });
+      scene.setBuildings(state.buildings);
+      refreshBuildUI();
+      startWeek();
+      const atHour = Number(params.get('hour'));
+      if (Number.isFinite(atHour) && params.get('hour') !== null) {
+        state.hour = Math.max(0, Math.min(EI.HOURS - 1, atHour));
+        state.playing = false;
+        $('#playBtn').textContent = '▶';
+        updateHour();
+      } else {
+        state.speed = 4;
+      }
+      if (params.get('results') === '1') showResults();
+    }
+
+    // Проверка постановки объектов: ?autoplace=1
+    if (params.get('autoplace') === '1') {
+      selectTech('wind');
+      placeAt(0);
+      placeAt(2);
+      selectTech('gas');
+      placeAt(1);
+      selectTech('solar');
+      placeAt(5);
+      clearSelection();
+    }
+
+    // Проверка призрака постройки: ?place=wind
+    const placeDemo = params.get('place');
+    if (placeDemo && EI.TECH[placeDemo]) {
+      selectTech(placeDemo);
+      const slot = Number(params.get('slot') != null ? params.get('slot') : 1);
+      scene.hoverSlot = slot;
+      scene.hoverValid = scene.slotAccepts(slot, placeDemo);
+      const r = $('#island').getBoundingClientRect();
+      const p = scene.slotInfo(slot);
+      showTooltip(
+        { clientX: r.left + scene.offX + p.x * scene.scale, clientY: r.top + scene.offY + p.y * scene.scale },
+        slot
+      );
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+})();
+
+</script>
+</body>
+</html>
